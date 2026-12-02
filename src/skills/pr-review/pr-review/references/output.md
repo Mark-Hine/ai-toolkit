@@ -129,7 +129,7 @@ Per evidence item:
 | `method` | how it was made and what was stubbed, such as "Real screen and view model on an API 36 emulator, repository mocked". Never call a harness or a render a live reproduction |
 | `sha` | the commit the evidence was built from: `scope.source_head`, or the new head in a re-review |
 | `device` | the emulator, simulator, browser or JVM it ran on, or `null` for a unit test or transcript |
-| `excerpt` | optional text of at most 20 lines: the failing assertion, or a redacted request and response. Rendered as a code block |
+| `excerpt` | optional text of at most 20 lines: the failing assertion, or a redacted request and response, copied verbatim from a saved output file such as the JUnit XML or a log. Trim only whole lines and mark each gap with `…`. Never paraphrase or summarise inside an excerpt, because it renders as a code block and reads as raw output. When a tool cuts the output off, save the full output to a file and read that file before writing the excerpt or any count taken from it |
 | `url` | optional link to a copy already hosted elsewhere, such as a Confluence attachment. The poster embeds it in place of uploading `path`, and on GitHub it is the only way an image shows inline |
 
 The field is additive, so the schema stays `pr-review/v1`. A file without `evidence` is valid, and

@@ -126,11 +126,17 @@ Verify, in order (template.md for the output shape):
   is lost and the PR diff is exactly what lands. Divergence here is itself a headline finding.
 - First-parent merge history vs the release list in the PR description, mergebacks verified
   content-empty against their first parent, and the count of commits pushed directly to the source branch.
+  Report merges as a breakdown of `git log --merges MERGE_BASE..SOURCE_HEAD`: release merges on the
+  source branch, feature merges, and merges of the base branch into feature branches. The parts
+  must add up to the command's total, and the note states that total.
 - Third-party dependency additions and version changes. Check the manifests *and* lockfiles for
   the stack in play (Gradle files and version catalogs, `Package.swift`/`Package.resolved`,
   `package-lock.json`, `go.sum`, `Gemfile.lock`, and so on).
 - Ticket reconciliation against the detected ticket key: unique references vs the count claimed.
-  Name example unticketed or mislabeled commits by SHA.
+  Name example unticketed or mislabeled commits by SHA. Collect keys from commit subjects *and*
+  bodies (`git log --format=%B MERGE_BASE..SOURCE_HEAD`), because a PR merge commit's body carries
+  the PR description and the tickets it links. Match spaced and underscored forms such as
+  `PROJ 123`, and list the keys rather than only counting them.
 
 ## Phase 2: Area fan-out
 
@@ -202,6 +208,13 @@ gone: a command, a `file:line` expectation, or a named test. For a Q, state the 
 closes it. Deduplicate across lenses, merge findings that share a fix, then assign IDs by severity
 and discovery order. IDs stay stable forever after (protocol.md §10).
 
+**Numbers come from commands** (protocol.md §6). Read every cited line number from numbered
+output (`grep -n`, `cat -n` or a file read that shows line numbers), never by counting lines in an
+unnumbered slice. A bare `:N` refers to the last file named before it, so name the file again when
+the line belongs to a different one. Every count in any finding, nits included, comes from a
+command whose full output you read, such as `git show --name-status` with added and modified files
+counted separately.
+
 ## Phase 3a: Evidence *(optional)*
 
 For each B, Q and M, note in the draft whether a screenshot would help the author see the defect,
@@ -246,6 +259,10 @@ Check before delivering:
   being pasted alone into the PR).
 - Every B/Q/M has a `verify_fixed_when` criterion, and every finding names its causal site.
 - Any commit cited passes the ancestry check (protocol.md §19).
+- `python3 scripts/check_citations.py findings.json --ref SOURCE_HEAD` passes: every cited file
+  exists at the pinned SHA and every cited line is in range. Read each warning it prints and fix the
+  citation or confirm it.
+- Every `excerpt` is copied verbatim from a saved output file (references/output.md).
 - **Good in this delta** section present. Credit is what keeps the harsh register credible.
 - Every `evidence` item's file exists at its `path`, its caption names its method, and the scratch
   evidence worktree and any installed test build are gone (references/evidence.md).
