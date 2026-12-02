@@ -95,6 +95,16 @@ mechanism, and the merge-base half of the claim. This has caught real fabricatio
 cited a file that does not exist in the tree. One grep refuted it and the finding was demoted.
 N-level items may ship on agent evidence, but their file:line must at least resolve.
 
+The rule covers mechanical facts too, at every severity. Every count, line number and quoted test
+output comes from a command whose full output the lead read, and never from an agent's summary,
+an estimate or a line counted by eye. A promotion review once shipped 5 such errors, and a peer
+found each in minutes: ticket keys counted from commit subjects when two lived only in a merge
+commit's body, a merge count that silently left out the release merges, a file count that folded a
+modified file in with added ones, a line range counted off an unnumbered slice, and a test excerpt
+paraphrased from output the tool had cut off. None changed a verdict, but each was cheap to
+rebut and cost credibility on the findings that were right. `scripts/check_citations.py` checks
+the citations mechanically before delivery.
+
 ## 7. Churn honesty
 
 When the delta is dominated by mechanical churn (formatting sweeps, regenerated localization
