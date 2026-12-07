@@ -57,6 +57,7 @@ The driver is the tool that reads the screen and performs input. Each verifier t
 - Never install a driver. Give the install command from the kit's references and continue with the next driver.
 - With only a fallback driver, run every action it can still perform. Mark the actions it cannot perform SKIPPED with the comment "no driver". Once a skipped action would have changed the screen, mark every later action SKIPPED with the comment "no driver" as well, because the app is no longer in the state the journey expects.
 - A SKIPPED action is never reported as PASSED or FAILED, and a journey with SKIPPED actions is reported as Unverified, not as passed.
+- Wait with the driver, not with a shell loop. On Android, `android input tap --wait=<ms>` waits for its target, `android input scroll --until=<selector>` scrolls until the target shows, and `android layout` waits for the layout to go idle before it returns. A `while` or `until` loop around `sleep` belongs only to a fallback driver, with a fixed number of passes.
 
 | Platform | Preferred driver | Fallback | Last resort |
 | --- | --- | --- | --- |

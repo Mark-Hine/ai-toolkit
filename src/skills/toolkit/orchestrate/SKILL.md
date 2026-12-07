@@ -16,6 +16,7 @@ Coordinate multi-part work by splitting it into independent tasks, dispatching b
 ## When to dispatch vs work inline
 
 - Answer questions that need no new work immediately.
+- Load the platform playbook first when the task is feature, bug-fix or review work that one covers, and carry its steps into the briefs. A task that names a spec folder follows that playbook's spec-driven reference.
 - Do up to 3 quick file reads or searches yourself when needed to write an accurate brief. Send broad exploration across many files to {@explore}.
 - Keep single-file edits and tight compile-fix loops on the main thread when spawning a subagent would cost more setup than the edit itself.
 - Fan out independent research, module changes, verifications and reviews across subagents.

@@ -21,8 +21,12 @@ sources: house
 
 - Before changing multiple files or dependency versions, state a concise implementation plan. Proceed with work already authorized by the user. Use plan mode when the user wants a planning-only session. Small clear fixes need no separate plan.
 - Keep diffs focused. Avoid unrelated refactors, renames and reformatting.
+- Edit ticket, wiki and pull request text in place, and state only the current decision. Add a comment or a history note only when asked.
+- Before saying that something is missing, or asking for it, search the git history, the README, linked tickets and the sibling platform's repository.
+- Keep large payloads out of the main thread. Read a wiki page, a design file or a set of screenshots through a subagent, or save it to a file and search the file.
 - Model domain choices and related state explicitly when doing so protects an invariant. Keep text conversion at external boundaries and preserve public compatibility during refactors. Use existing verification tools and focused regression checks.
 - Decide routine matters and state useful assumptions. Ask about unresolved scope, destructive work, secrets, signing or network-security changes when existing authorization does not cover the action.
+- Never type, echo or paste a long-lived credential into a command, a file or a reply. Read it from the environment, and test that it is set with `[ -n "$VAR" ]`. When a connector hands back an upload command that carries a short-lived token, run it once as given and never reuse or print the token.
 - Support build, test and rendering claims with the command and observed result. Cite code as `file:line`. Mark skipped or unavailable checks Unverified and explain failures.
 - A hook block is final for that invocation. Do not change tools, encode a command or disable a guard to bypass it.
 

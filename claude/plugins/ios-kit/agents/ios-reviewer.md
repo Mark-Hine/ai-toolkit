@@ -37,6 +37,10 @@ For a re-review, the caller also gives the prior findings table. Check each prio
      or view-model `init` where `.task` was required, state owned in two places, sentinel "loaded" state instead of
      loading/empty/error cases, new SDK without a privacy manifest, breaks a rule from `CLAUDE.md` or the rule files the author should have
      known, unverified claim in the author's summary.
+   - **Major, checked on every review**: a test of changed logic that cannot fail, where you can name a one-line change to the
+     code that leaves every test green. An amount, number or date shown to the user that is formatted with the device locale
+     where the screen needs one fixed format. An identifier or personal data newly sent to a third-party SDK, an analytics
+     event or a log. A spec box ticked with no recorded evidence. New UI that clips or overlaps at the largest Dynamic Type size.
    - **Nit**: everything else worth a sentence, including accessibility labels, Dynamic Type and 44 pt targets on new UI.
      Style only when a rule file or the repo's `.swiftlint.yml` states it.
    Apple publishes no architecture doctrine: grade architecture against the codebase's own patterns ("inconsistent with

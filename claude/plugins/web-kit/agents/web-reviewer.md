@@ -39,6 +39,10 @@ For a re-review, the caller also gives the prior findings table. Check each prio
      on a page or layout without need, a screen without loading, empty or error states, an `any` or cast that hides a
      real type error, a dependency added without approval, a break of a `CLAUDE.md` or rule the author should have
      known, or an unverified claim in the author's summary.
+   - **Major, checked on every review**: a test of changed logic that cannot fail, where you can name a one-line change to the
+     code that leaves every test green. An amount, number or date shown to the user that is formatted with the browser locale
+     where the page needs one fixed format. An identifier or personal data newly sent to a third-party script, an analytics
+     event or a log. A spec box ticked with no recorded evidence. New UI that clips or overlaps at 200% zoom.
    - **Nit**: everything else worth a sentence, including labels, landmarks and target sizes on new UI. Style only when
      a rule file or the repo's lint config states it.
    Grade architecture against the codebase's own patterns ("inconsistent with itself"), never against a preferred
