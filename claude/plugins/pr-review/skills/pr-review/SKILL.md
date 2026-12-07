@@ -72,13 +72,16 @@ exactly one platform pack in Phase 2, chosen by what Phase 0 detects:
 [`references/platforms/generic.md`](references/platforms/generic.md). In a polyglot repo, load
 the pack that matches the files the delta touches.
 
-Two non-negotiables shape everything else:
+Three non-negotiables shape everything else:
 
 1. **Delta-only.** Review `MERGE_BASE..SOURCE_HEAD` and nothing older. Pre-existing debt belongs in
    the project's register (or nowhere), not in a review of someone's PR. Every approval carries the
    written scope statement.
 2. **Personal verification.** Subagent findings are leads. Re-verify every B/Q/M yourself against
    the pinned SHA before it ships. Agents have cited evidence that did not exist (protocol.md §6).
+3. **One pull request or stack per session.** Start each review in a fresh session, so that the
+   current text of this skill loads and the context holds one delta. A session that has already
+   reviewed other pull requests keeps the skill text it loaded and a context full of their diffs.
 
 ## Phase 0: Setup, repo profile, mode
 
@@ -151,7 +154,14 @@ the change actually touches:
    weight it accordingly. Grade UI against the tiered design rules ([UI-STANDARDS]), citing the rule ID and source key. T1 breaches grade Blocker or Major by user impact. T2 breaches grade Nit unless the project opts the rule in.
 4. **Security, privacy and logging**: secrets, PII placement, authorisation, injection surfaces.
 5. **Accessibility, tests and CI**: semantics and labels, test quality, pipeline integrity. A test
-   step that cannot fail is a Blocker: it falsely certifies everything else.
+   step that cannot fail is a Blocker: it falsely certifies everything else. For each test of
+   changed logic, name the one-line change to the code that should make it fail. Apply that change
+   in the scratch checkout when a finding or an approval rests on the test.
+6. **Spec conformance** *(when the change belongs to a spec folder with a requirements file)*: map
+   each behaviour change to a criterion or a listed exception in the master requirements. A change
+   with no criterion, or a rule that changed in the design or the code but not in the requirements
+   or the ticket, is a Question. A box ticked with no recorded build, device or output is a
+   Question. Spec files that are a step behind the code are a Nit.
 
 Launch every lens agent with `model: opus`. In CI mode no personal instructions pin a subagent model, so the default falls back to `CLAUDE_CODE_SUBAGENT_MODEL` or the main model. Each agent's prompt must tell it to: read the loaded platform pack first, compare every claim
 against the merge-base tree (`git show MERGE_BASE:path`) rather than just reading the new code,
@@ -175,7 +185,8 @@ because a compile beats reading. Verdicts:
 **CONFIRMED / REFUTED (with counter-evidence) / WEAKENED**. Every agent's final line must assert
 "N of N verified". A batch that can't is re-dispatched. Drop REFUTED leads from the table but keep
 the refutations in the run's notes. Skip this phase only when the delta was reviewed inline with
-no fan-out.
+no fan-out and it raised no Blocker, Question or Major. Any B, Q or M gets this pass, however small
+the delta.
 
 ### Running a build or test
 
@@ -259,7 +270,9 @@ Check before delivering:
 - Any commit cited passes the ancestry check (protocol.md §19).
 - `python3 scripts/check_citations.py findings.json --ref SOURCE_HEAD` passes: every cited file
   exists at the pinned SHA and every cited line is in range. Read each warning it prints and fix the
-  citation or confirm it.
+  citation or confirm it. The poster runs the same check and posts nothing while it reports an error.
+- `scope.checked` lists each build, test run and spec check that ran at `SOURCE_HEAD` with its
+  result, and `scope.not_checked` lists what could not run. The summary shows both as "Checked at".
 - Every `excerpt` is copied verbatim from a saved output file (references/output.md).
 - **Good in this delta** section present. Credit is what keeps the harsh register credible.
 - Every `evidence` item's file exists at its `path`, its caption names its method, and the scratch
@@ -275,6 +288,8 @@ Then (local mode) tell the user the verdict, the blockers in one line each, the 
 
 Post through a route in [`references/posting.md`](references/posting.md). Before anything is sent,
 confirm the PR head still equals `scope.source_head`, run a dry run and show the user the bodies.
+Run the poster from the reviewed checkout, because it checks every citation at `scope.source_head`
+before it sends anything.
 Cast no vote unless the user asks for one, because the vote lands under their name. Blockers,
 Questions and Majors get anchored threads. Nits go only in the summary comment, so they add no
 thread the author must resolve. On Azure DevOps the poster uploads each evidence file and embeds it

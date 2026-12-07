@@ -6,6 +6,9 @@ sources: house
 # Posting a review from a local session
 
 Local mode posts nothing unless the user asks. When they ask, post through one of the routes below.
+The poster first runs `scripts/check_citations.py` at `scope.source_head` in the current directory,
+or in the directory `--checkout` names, and refuses to post while a cited file or line is wrong.
+`--skip-citation-check` is for a run that has no checkout of the reviewed repository.
 CI posting is in [`ci.md`](ci.md). Every route posts the same content, because each one starts from
 `scripts/post_review.py`, either running it or posting what it emits.
 
@@ -19,6 +22,7 @@ CI posting is in [`ci.md`](ci.md). Every route posts the same content, because e
   allows it (see "Evidence images" below).
 - **One summary comment** with:
   - the verdict and the scope statement (protocol.md §2);
+  - a "Checked at" line with the builds, test runs and spec checks from `scope.checked`;
   - a severity legend;
   - an index that links every finding's thread;
   - the nits;

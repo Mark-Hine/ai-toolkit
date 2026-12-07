@@ -419,7 +419,8 @@ class EvidenceTest(unittest.TestCase):
         findings = Path(self.base) / 'f.json'
         findings.write_text(json.dumps(doc(finding('M1', 'major', evidence=[shot()]), verdict='approve_with_comments')))
         out = Path(self.base) / 'threads.json'
-        self.assertEqual(0, post_review.main([str(findings), '--host', 'azure', '--emit-threads', str(out)]))
+        self.assertEqual(0, post_review.main([str(findings), '--host', 'azure', '--emit-threads', str(out),
+                                              '--skip-citation-check']))
         actions = json.loads(out.read_text())['actions']
         self.assertEqual({'action': 'attach', 'path': 'pr-review-evidence/7-m1-lookup.png'}, actions[0])
         self.assertIn('Image `7-m1-lookup.png` is in the review document.', actions[1]['body'])
@@ -428,7 +429,7 @@ class EvidenceTest(unittest.TestCase):
         findings = Path(self.base) / 'f.json'
         findings.write_text(json.dumps(doc(finding('M1', 'major', evidence=[shot(path='pr-review-evidence/no.png')]))))
         with self.assertRaises(SystemExit) as raised:
-            post_review.main([str(findings), '--host', 'azure', '--dry-run'])
+            post_review.main([str(findings), '--host', 'azure', '--dry-run', '--skip-citation-check'])
         self.assertIn('not found beside findings.json', str(raised.exception))
 
 
@@ -444,7 +445,8 @@ class EntryPointTest(unittest.TestCase):
 
     def test_emit_threads_matches_the_live_bodies(self):
         out = Path(self.tmp.name) / 'threads.json'
-        self.assertEqual(0, post_review.main([str(self.findings), '--host', 'github', '--emit-threads', str(out)]))
+        self.assertEqual(0, post_review.main([str(self.findings), '--host', 'github', '--emit-threads', str(out),
+                                              '--skip-citation-check']))
         actions = json.loads(out.read_text())['actions']
         self.assertEqual(['create_thread', 'summary', 'vote'], [a['action'] for a in actions])
         d = json.loads(self.findings.read_text())
@@ -459,11 +461,73 @@ class EntryPointTest(unittest.TestCase):
         env = {k: v for k, v in os.environ.items()
                if k not in ('SYSTEM_ACCESSTOKEN', 'AZURE_DEVOPS_EXT_PAT', 'AZURE_DEVOPS_TOKEN_FILE')}
         result = subprocess.run([sys.executable, str(SCRIPTS / 'post_azdo.py'), str(self.findings), '--dry-run',
-                                 '--no-vote', '--org-url', 'https://dev.azure.com/org', '--project', 'P',
-                                 '--repo', 'r', '--pr', '1'], capture_output=True, text=True, env=env)
+                                 '--skip-citation-check', '--no-vote', '--org-url', 'https://dev.azure.com/org',
+                                 '--project', 'P', '--repo', 'r', '--pr', '1'], capture_output=True, text=True, env=env)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn('dev.azure.com/org/P/_apis/git/repositories/r/pullRequests/1/threads', result.stdout)
         self.assertIn('host=azure', result.stdout)
+
+
+class CitationGateTest(unittest.TestCase):
+    """The poster checks every cited file and line at the reviewed commit before it sends anything."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name) / 'repo'
+        self.repo.mkdir()
+        (self.repo / 'a.kt').write_text('class A {\n    fun one() = 1\n    fun two() = 2\n}\n')
+        env = dict(os.environ, GIT_AUTHOR_NAME='Test', GIT_AUTHOR_EMAIL='test@example.com',
+                   GIT_COMMITTER_NAME='Test', GIT_COMMITTER_EMAIL='test@example.com', GIT_CONFIG_GLOBAL=os.devnull)
+        for args in (['init', '-q', '-b', 'main'], ['add', '-A'], ['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'base']):
+            subprocess.run(['git', *args], cwd=self.repo, env=env, capture_output=True, text=True, check=True)
+        self.head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=self.repo, capture_output=True, text=True).stdout.strip()
+        self.out = Path(self.tmp.name) / 'threads.json'
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def post(self, *findings, head=None, extra=()):
+        path = Path(self.tmp.name) / 'f.json'
+        path.write_text(json.dumps(doc(*findings, verdict='approve_with_comments', source_head=head or self.head)))
+        return post_review.main([str(path), '--host', 'azure', '--emit-threads', str(self.out),
+                                 '--checkout', str(self.repo), *extra])
+
+    def test_posts_when_every_citation_exists_at_the_reviewed_commit(self):
+        self.assertEqual(0, self.post(finding('M1', 'major', line=3)))
+        self.assertTrue(self.out.exists())
+
+    def test_refuses_to_post_a_line_that_is_out_of_range(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.post(finding('M1', 'major', line=30))
+        self.assertIn('Citations rejected, nothing was posted', str(raised.exception))
+        self.assertIn('M1', str(raised.exception))
+        self.assertFalse(self.out.exists())
+
+    def test_refuses_to_post_when_the_commit_is_not_in_the_checkout(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.post(finding('M1', 'major', line=3), head='0' * 40)
+        self.assertIn('--skip-citation-check', str(raised.exception))
+        self.assertFalse(self.out.exists())
+
+    def test_the_skip_flag_posts_without_a_checkout(self):
+        self.assertEqual(0, self.post(finding('M1', 'major', line=30), head='0' * 40, extra=['--skip-citation-check']))
+
+
+class CheckedLineTest(unittest.TestCase):
+    def test_summary_names_the_checks_that_ran_and_the_ones_that_could_not(self):
+        d = doc(finding('N1', 'nit'), verdict='approve_with_comments',
+                checked=['assembleDevDebug passed', '529 unit tests passed in :app'], not_checked=['device checks, no emulator'])
+        body = post_review.summary_body(d)
+        self.assertIn('**Checked at `abc123def456`:** assembleDevDebug passed; 529 unit tests passed in :app. '
+                      '**Not checked:** device checks, no emulator.', body)
+        self.assertLess(body.index('Checked at'), body.index('No blockers, questions or majors.'))
+
+    def test_summary_has_no_checked_line_when_the_review_records_none(self):
+        self.assertNotIn('Checked at', post_review.summary_body(doc(finding('N1', 'nit'), verdict='approve_with_comments')))
+
+    def test_validate_rejects_a_checked_field_that_is_not_a_list_of_strings(self):
+        self.assertIn('scope.checked must be a list of strings',
+                      post_review.validate(doc(finding('N1', 'nit'), verdict='approve', checked='tests passed')))
 
 
 if __name__ == '__main__':

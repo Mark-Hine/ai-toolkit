@@ -127,7 +127,13 @@ Close the section with the verification sentence:
 ```markdown
 Every claim below was verified against the <source> tree. Line numbers are <source>-side
 (`origin/<source>` = `<HEAD_SHA>`).
+
+**Checked at `<HEAD_SHA>`:** <each build, test run and spec check that ran, with its result, from
+`scope.checked`>. **Not checked:** <each check that could not run and why, from `scope.not_checked`>.
 ```
+
+Leave out "Not checked" when every planned check ran. Never write a check here that did not run at
+this SHA.
 
 If a ref had to be resolved by raw SHA (protocol.md §8), record that here too, so the reader can
 reproduce the exact range.

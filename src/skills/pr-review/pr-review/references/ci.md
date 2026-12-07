@@ -26,7 +26,9 @@ artifacts to the staging directory, and lets the pipeline post the findings JSON
   emulator (CI mode)`. Any evidence file goes in a `pr-review-evidence/` folder in the staging
   directory, so it is published with the other artifacts.
 - **Posting:** the pipeline runs `scripts/post_review.py` from the installed skill, with
-  `--host azure` or `--host github`. It creates an anchored thread at `file:line` for each Blocker,
+  `--host azure` or `--host github`. The poster checks every citation against the commit in
+  `scope.source_head` first, so the posting step runs in the job that holds the checkout. A job
+  without one passes `--skip-citation-check`. It creates an anchored thread at `file:line` for each Blocker,
   Question and Major, one summary comment that also lists the nits, and a reviewer vote. Re-runs
   find their threads by the `pr-review <ID>` footer, so they update threads instead of duplicating
   them. Findings whose status is `open`, `regressed` or `partial` gate the vote. A thread a human

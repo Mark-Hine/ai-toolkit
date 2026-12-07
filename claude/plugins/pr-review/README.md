@@ -98,7 +98,7 @@ pr-review/
     │   ├── post_review.py    # findings.json → Azure DevOps or GitHub PR threads, summary + vote (stdlib-only)
     │   ├── post_azdo.py      # alias for post_review.py --host azure
     │   ├── check_ancestry.py # protocol §19: cited SHAs are ancestors of the published ref (stdlib-only)
-    │   └── check_citations.py # protocol §6: cited files and lines exist at the pinned SHA (stdlib-only)
+    │   └── check_citations.py # protocol §6: cited files and lines exist at the pinned SHA (stdlib-only). post_review.py runs it before posting
     └── references/
         ├── protocol.md           # §1 to §12 rules of engagement (delta-only, severity vocabulary,
     │                         #  verification discipline, churn honesty, re-review rules);
