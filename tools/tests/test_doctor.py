@@ -1,7 +1,10 @@
-"""The doctor collector counts workarounds, test runs and reply style from transcripts."""
+"""The doctor collector counts workarounds, test runs, cost and reply style from transcripts."""
+import calendar
 import importlib.util
+import io
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -11,8 +14,17 @@ doctor = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(doctor)
 
 
-def assistant(*blocks):
-    return {'type': 'assistant', 'message': {'content': list(blocks)}}
+def assistant(*blocks, model=None, call=None, usage=None, stamp=None):
+    message = {'content': list(blocks)}
+    if model:
+        message['model'] = model
+    if call:
+        message.update(id=call, usage=usage or {})
+    return dict({'type': 'assistant', 'message': message}, **({'timestamp': stamp} if stamp else {}))
+
+
+def say(text, **extra):
+    return assistant({'type': 'text', 'text': text}, **extra)
 
 
 def use(tool_id, name, **args):
@@ -26,6 +38,14 @@ def result(tool_id, text, error=False):
 
 def prompt(text):
     return {'type': 'user', 'message': {'content': text}}
+
+
+def slash(name, args=''):
+    return prompt(f'<command-message>{name}</command-message>\n<command-name>/{name}</command-name>\n'
+                  f'<command-args>{args}</command-args>')
+
+
+TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0'
 
 
 class BashFactsTest(unittest.TestCase):
@@ -47,6 +67,13 @@ class BashFactsTest(unittest.TestCase):
         self.assertEqual(whole['gradle_test_whole_project'], 1)
         self.assertEqual(doctor.bash_facts('./gradlew assembleDebug')['gradle_test_runs'], 0)
         self.assertEqual(doctor.bash_facts('./gradlew :app:compileDebugUnitTestKotlin')['gradle_test_runs'], 0)
+
+    def test_separates_a_connector_upload_token_from_any_other_token(self):
+        upload = doctor.bash_facts(f"curl -H 'Authorization: Bearer {TOKEN}' https://api.media.atlassian.com/upload")
+        typed = doctor.bash_facts(f"curl -H 'Authorization: Bearer {TOKEN}' https://example.test/api")
+        self.assertEqual((upload['token_commands'], upload['token_commands_connector']), (1, 1))
+        self.assertEqual((typed['token_commands'], typed['token_commands_other']), (1, 1))
+        self.assertEqual(doctor.bash_facts('curl -H "Authorization: Bearer $TOKEN" https://example.test')['token_commands'], 0)
 
 
 class ReplyFactsTest(unittest.TestCase):
@@ -121,6 +148,129 @@ class CollectTest(unittest.TestCase):
     def test_alias_hides_project_names(self):
         report = doctor.collect(self.home, days=14, use_alias=True)
         self.assertTrue(all(name.startswith('proj-') for name in report['sessions_by_project']))
+        self.assertTrue(report['largest_sessions'][0]['project'].startswith('proj-'))
+        self.assertIsNone(report['session_list'][0]['file'])
+
+    def test_lists_every_session_with_its_file_for_sampling(self):
+        rows = doctor.collect(self.home, days=14)['session_list']
+        self.assertEqual([(row['session'], row['tool_calls'], row['tool_errors'], row['prompts']) for row in rows], [('s1', 6, 1, 1)])
+        self.assertTrue(rows[0]['file'].endswith('-work-app/s1.jsonl'))
+
+    def test_app_plumbing_tools_stay_out_of_every_rate(self):
+        self.write('-work-app/s2.jsonl', [
+            prompt('plan it'),
+            assistant(use('p1', 'mcp__ccd_turn__update_plan', items=[]), use('p2', 'mcp__ccd_turn__wrap_up', recap='x')),
+            result('p1', 'refused', error=True),
+        ])
+        report = doctor.collect(self.home, days=14)
+        self.assertEqual((report['tool_calls'], report['plumbing_calls'], report['tool_errors']), (6, 2, 1))
+        self.assertNotIn('ccd_turn', report['mcp_calls_by_server'])
+        self.assertEqual(report['sessions'], 2)
+
+    def test_splits_the_main_thread_from_subagents(self):
+        split = doctor.collect(self.home, days=14)['main_and_subagents']
+        self.assertEqual((split['main']['tool_calls'], split['subagents']['tool_calls']), (5, 1))
+        self.assertEqual(split['main']['tool_errors'], 1)
+
+    def test_counts_tokens_once_per_model_call(self):
+        usage = {'input_tokens': 10, 'cache_read_input_tokens': 900, 'cache_creation_input_tokens': 90, 'output_tokens': 5}
+        self.write('-work-app/s3.jsonl', [
+            prompt('go'),
+            assistant(use('a1', 'Read', file_path='/r/a'), call='msg_1', usage=usage),
+            say('Reading.', call='msg_1', usage=usage),
+            say('Done.', call='msg_2', usage=dict(usage, cache_read_input_tokens=100)),
+        ])
+        report = doctor.collect(self.home, days=14)
+        self.assertEqual(report['tokens'], {'model_calls': 2, 'input': 20, 'output': 10, 'cache_read': 1000, 'cache_creation': 180})
+        self.assertEqual(report['context'], {'mean_tokens_per_call': 600, 'peak_tokens': 1000})
+
+    def test_reports_reply_style_for_each_model(self):
+        events = []
+        for index in range(10):
+            events += [prompt(f'question {index}'), say('Yes \u2014 it does.', model='model-a')]
+        for index in range(10):
+            events += [prompt(f'again {index}'), say('Yes, it does.', model='model-b')]
+        self.write('-work-app/s4.jsonl', events)
+        by_model = doctor.collect(self.home, days=14)['replies_by_model']
+        self.assertGreater(by_model['model-a']['dashes_per_1000_words'], 0)
+        self.assertEqual(by_model['model-b']['dashes_per_1000_words'], 0)
+        self.assertEqual(by_model['model-a']['count'], 10)
+
+    def test_counts_skills_from_the_tool_and_from_slash_commands(self):
+        self.write('-work-app/s5.jsonl', [
+            slash('toolkit:orchestrate', 'build T3'),
+            assistant(use('k1', 'Skill', skill='android-kit:feature')),
+        ])
+        skills = doctor.collect(self.home, days=14)['skills']
+        self.assertEqual(skills['skill_tool'], {'android-kit:feature': 1})
+        self.assertEqual(skills['slash_commands'], {'/toolkit:orchestrate': 1})
+        self.assertEqual(skills['sessions_with_skill'], 1)
+
+    def test_names_a_session_that_holds_most_of_a_metric(self):
+        loop = 'while ! adb shell dumpsys window | grep -q Home; do sleep 1; done'
+        self.write('-work-app/s6.jsonl', [prompt('check the device'),
+                                          assistant(*[use(f'l{n}', 'Bash', command=loop) for n in range(12)])])
+        report = doctor.collect(self.home, days=14)
+        self.assertEqual(report['concentration']['polling_loop'], {'session': 's6', 'count': 12, 'total': 12, 'share': 1.0})
+        self.assertEqual(report['largest_sessions'][0]['session'], 's6')
+        self.assertEqual(report['largest_sessions'][0]['polling_loops'], 12)
+
+    def test_until_recounts_an_earlier_window(self):
+        self.write('-work-app/s7.jsonl', [
+            assistant(use('e1', 'Bash', command='sleep 1'), stamp='2026-01-10T00:00:00.000Z'),
+            assistant(use('e2', 'Bash', command='sleep 2'), stamp='2026-01-20T00:00:00.000Z'),
+        ])
+        end = calendar.timegm(time.strptime('2026-01-12', '%Y-%m-%d'))
+        report = doctor.collect(self.home, days=14, now=end)
+        self.assertEqual((report['workarounds']['sleep'], report['window_end']), (1, '2026-01-12'))
+
+    def test_records_the_schema_and_the_claude_code_versions(self):
+        self.write('-work-app/s8.jsonl', [dict(prompt('hi'), version='2.1.334'), dict(say('Hello.'), version='2.1.99')])
+        report = doctor.collect(self.home, days=14)
+        self.assertEqual(report['schema_version'], doctor.SCHEMA)
+        self.assertEqual(report['claude_code_versions'], ['2.1.99', '2.1.334'])
+
+
+class DigestTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.transcript = self.tmp / 's.jsonl'
+        events = [
+            slash('toolkit:orchestrate', 'build T3'),
+            assistant(use('a1', 'Agent', subagent_type='android-reviewer', model='opus', description='Review T3', prompt='p' * 40)),
+            say('T3 is built.'),
+            prompt('Check the device'),
+            assistant(use('b1', 'Bash', command='until adb shell true; do sleep 1; done'),
+                      use('b2', 'Bash', command=f"curl -H 'Authorization: Bearer {TOKEN}' https://example.test")),
+            result('b2', 'Exit code 7', error=True),
+            {'type': 'system', 'subtype': 'compact_boundary'},
+            say(f'The device shows the screen. The token was {TOKEN}.'),
+        ]
+        self.transcript.write_text('\n'.join(json.dumps(event) for event in events) + '\n')
+
+    def test_a_slash_command_and_a_typed_prompt_each_start_a_turn(self):
+        self.assertEqual(doctor.digest(self.transcript, self.tmp / 'out'), 2)
+        prompts = (self.tmp / 'out/prompts.md').read_text()
+        self.assertIn('PROMPT: /toolkit:orchestrate build T3', prompts)
+        self.assertIn('REPLY BEFORE (tail): T3 is built.', prompts)
+
+    def test_the_timeline_tags_what_a_judge_must_find_and_redacts_tokens(self):
+        doctor.digest(self.transcript, self.tmp / 'out')
+        timeline = (self.tmp / 'out/timeline.md').read_text()
+        for tag in ('AGENT android-reviewer / opus: Review T3', 'POLL loop at line 5', 'TOKEN in a command at line 5',
+                    'ERROR Bash [nonzero_exit] line 6', 'COMPACTION at line 7', 'TOOLS: Bash 2'):
+            self.assertIn(tag, timeline)
+        self.assertNotIn(TOKEN, timeline)
+        self.assertIn('<redacted-token>', timeline)
+
+    def test_show_prints_a_redacted_view_of_the_lines_asked_for(self):
+        out = io.StringIO()
+        doctor.show(self.transcript, 5, 2, out)
+        text = out.getvalue()
+        self.assertIn('5 assistant CALL Bash', text)
+        self.assertIn('6 user RESULT ERROR Exit code 7', text)
+        self.assertNotIn(TOKEN, text)
+        self.assertNotIn('Check the device', text)
 
 
 if __name__ == '__main__':

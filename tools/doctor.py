@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Measure Claude Code session health from local transcripts and the global setup.
 
-Reads `~/.claude/projects/**/*.jsonl` and prints one JSON document of counts. It never prints
-transcript text. The output still names real project folders, so the doctor skill keeps it under
-`~/.claude/health/` and out of the repository. `--alias` replaces the folder names with short
-hashes for a number that has to be quoted elsewhere. A hash of a guessable name is not a secret.
-Standard library only, Python 3.11 or later.
+    doctor.py [--days N] [--until DATE] [--alias] [--out FILE]   counts for a window, as JSON
+    doctor.py --digest TRANSCRIPT --out DIR                      prompts.md and timeline.md for a judge
+    doctor.py --show TRANSCRIPT --line N [--count K]             a short view of raw events
+
+Reads `~/.claude/projects/**/*.jsonl`. The counts never include transcript text. They still name
+real project folders, so the doctor skill keeps every output under `~/.claude/health/` and out of
+the repository. `--alias` replaces the folder names with short hashes for a number that has to be
+quoted elsewhere. A hash of a guessable name is not a secret. The digest and the view do carry
+transcript text, with token-shaped strings redacted. Standard library only, Python 3.11 or later.
 """
 import argparse
+import calendar
 import hashlib
 import json
 import re
@@ -17,8 +22,11 @@ import time
 from collections import Counter
 from pathlib import Path
 
+# Bump when a metric changes meaning, so a run can tell that an older data file is not comparable.
+SCHEMA = 2
 EVAL_SLUG = re.compile(r'trigger-eval|eval-project|evalproj|-tmp-smoke', re.I)
-READ_TOOLS = {'grep', 'rg', 'cat', 'sed', 'head', 'tail', 'awk', 'find', 'ls'}
+# The desktop app's task-list, wrap-up and session tools. They are not work, so no rate counts them.
+PLUMBING = re.compile(r'^mcp__ccd_')
 SHELL_SEARCH = {'grep', 'rg', 'cat', 'sed', 'head', 'tail', 'awk'}
 TEST_PATH = re.compile(r'/(test|androidTest|tests|__tests__)/|Tests?\.(kt|swift|java)$|\.(test|spec)\.[jt]sx?$|/test_[^/]+\.py$')
 CODE_PATH = re.compile(r'\.(kt|kts|swift|java|ts|tsx|js|jsx|py)$')
@@ -27,6 +35,15 @@ GRADLE_TEST = re.compile(r'gradlew\b[^|;&]*?(?<![\w-])(?::[\w:-]+:)?(test\w*|con
 FENCE = re.compile(r'```.*?```', re.S)
 INLINE_CODE = re.compile(r'`[^`\n]*`')
 OFFER = re.compile(r'(want me to|would you like|let me know if|shall i|should i)[^.?!\n]*\?\s*$', re.I)
+SECRET = re.compile(r'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_.-]{10,}|(?i:bearer)\s+[A-Za-z0-9._~+/=-]{20,}'
+                    r'|ATATT[A-Za-z0-9_=-]{20,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b')
+# A connector's attachment tool can hand back an upload command that carries a short-lived token.
+CONNECTOR_UPLOAD = re.compile(r'media\.atlassian\.com|atlassian\.[a-z]+/[^\s\'"]*(?:media|attachment|upload)', re.I)
+SLASH = re.compile(r'<command-name>/?([^<\s]+)</command-name>')
+SLASH_ARGS = re.compile(r'<command-args>(.*?)</command-args>', re.S)
+CONCENTRATED = ('polling_loop', 'tool_errors', 'compactions', 'gradle_test_unfiltered',
+                'shell_for_read_or_search', 'token_commands')
+SPLIT_KEYS = ('tool_calls', 'tool_errors', 'guard_blocks', 'shell_for_read_or_search', 'polling_loop')
 
 # Order matters. The first matching category wins.
 ERROR_CATEGORIES = [
@@ -87,6 +104,9 @@ def bash_facts(command):
         facts['xcodebuild_test_runs'] += 1
         if '-only-testing' not in command:
             facts['xcodebuild_test_unfiltered'] += 1
+    if SECRET.search(command):
+        facts['token_commands'] += 1
+        facts['token_commands_connector' if CONNECTOR_UPLOAD.search(command) else 'token_commands_other'] += 1
     return facts
 
 
@@ -114,6 +134,16 @@ def result_text(block):
     return ''
 
 
+def typed_text(event):
+    """The text of a user event, whether it was typed, pasted or written by the harness."""
+    content = event.get('message', {}).get('content')
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return '\n'.join(b.get('text', '') for b in content if isinstance(b, dict) and b.get('type') == 'text')
+    return ''
+
+
 def is_prompt(event):
     """A message the person typed, as opposed to a tool result or a harness note."""
     if event.get('type') != 'user' or event.get('isMeta') or event.get('isSidechain'):
@@ -127,14 +157,35 @@ def is_prompt(event):
         block.get('type') == 'tool_result' for block in content if isinstance(block, dict))
 
 
-def scan(path, totals, replies, since=''):
-    """Fold one transcript's events from `since` (an ISO timestamp) into `totals`.
+def slash_command(event):
+    """The slash command a user event carries, as `/name args`, or None."""
+    if event.get('type') != 'user' or event.get('isMeta') or event.get('isSidechain'):
+        return None
+    text = typed_text(event)
+    name = SLASH.search(text)
+    if not name:
+        return None
+    args = SLASH_ARGS.search(text)
+    return ('/' + name.group(1) + ' ' + (args.group(1).strip() if args else '')).strip()
 
-    Returns (tool calls, prompts). File modified times are unreliable, so each event's own timestamp decides.
+
+def context_of(usage):
+    """The tokens one model call read: fresh input plus both kinds of cached input."""
+    return sum(int(usage.get(key) or 0) for key in
+               ('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'))
+
+
+def scan(path, replies, since='', until=''):
+    """Count one transcript's events between `since` and `until`, both ISO timestamps.
+
+    Returns (own, meta). `own` is a Counter of everything countable. `meta` holds the models,
+    versions, skills and slash commands seen, the session's recorded cost and the token usage of each
+    model call. File modified times are unreliable, so each event's own timestamp decides.
     """
-    calls = prompts = 0
+    own = Counter()
+    meta = {'models': Counter(), 'versions': set(), 'skills': Counter(), 'slash': Counter(), 'cost': None, 'usage': {}}
     names = {}
-    last_text, stamp = None, ''
+    last_text, last_model, stamp = None, None, ''
     with open(path, errors='replace') as handle:
         for line in handle:
             try:
@@ -142,19 +193,35 @@ def scan(path, totals, replies, since=''):
             except ValueError:
                 continue
             kind = event.get('type')
-            stamp = event.get('timestamp') or stamp
-            if stamp and stamp < since:
+            if kind == 'cost-state':
+                # Cumulative for the session, so it can include spend from before the window.
+                meta['cost'] = event.get('totalCostUSD')
                 continue
+            stamp = event.get('timestamp') or stamp
+            if stamp and (stamp < since or (until and stamp > until)):
+                continue
+            if event.get('version'):
+                meta['versions'].add(event['version'])
             if kind == 'system' and 'compact' in str(event.get('subtype', '')):
-                totals['compactions'] += 1
+                own['compactions'] += 1
             if kind not in ('assistant', 'user'):
                 continue
+            message = event.get('message', {})
+            command = slash_command(event)
+            if command:
+                meta['slash'][command.split()[0]] += 1
             if is_prompt(event):
-                prompts += 1
+                own['prompts'] += 1
                 if last_text:
-                    replies.append(reply_facts(last_text))
+                    replies.append(dict(reply_facts(last_text), model=last_model))
                 last_text = None
-            content = event.get('message', {}).get('content')
+            if kind == 'assistant':
+                if message.get('usage') and message.get('id'):
+                    # One model call is written as several lines that repeat its usage, so key by call.
+                    meta['usage'][message['id']] = message['usage']
+                if message.get('model'):
+                    meta['models'][message['model']] += 1
+            content = message.get('content')
             if not isinstance(content, list):
                 continue
             for block in content:
@@ -162,35 +229,45 @@ def scan(path, totals, replies, since=''):
                     continue
                 btype = block.get('type')
                 if kind == 'assistant' and btype == 'text' and not event.get('isSidechain'):
-                    last_text = block.get('text', '')
+                    last_text, last_model = block.get('text', ''), message.get('model')
                 elif btype == 'tool_use':
-                    calls += 1
                     name, args = block.get('name', '?'), block.get('input') or {}
                     names[block.get('id')] = name
-                    totals['tool:' + name] += 1
+                    if PLUMBING.match(name):
+                        own['plumbing_calls'] += 1
+                        continue
+                    own['tool_calls'] += 1
+                    own['tool:' + name] += 1
                     if name.startswith('mcp__'):
-                        totals['mcp:' + name.split('__')[1]] += 1
+                        own['mcp:' + name.split('__')[1]] += 1
                     if name == 'Bash':
-                        for fact, count in bash_facts(str(args.get('command', ''))).items():
-                            totals[fact] += count
+                        own.update(bash_facts(str(args.get('command', ''))))
+                    elif name == 'Skill':
+                        meta['skills'][str(args.get('skill'))] += 1
                     elif name == 'Agent':
-                        totals['agent_spawns'] += 1
+                        own['agent_spawns'] += 1
                         if not args.get('model') and args.get('subagent_type') != 'fork':
-                            totals['agent_spawns_without_model'] += 1
+                            own['agent_spawns_without_model'] += 1
                     elif name in ('Write', 'Edit'):
                         target = str(args.get('file_path', ''))
                         added = str(args.get('content') or args.get('new_string') or '')
                         if TEST_PATH.search(target):
-                            totals['test_functions_added'] += len(TEST_FUNC.findall(added))
+                            own['test_functions_added'] += len(TEST_FUNC.findall(added))
                         elif CODE_PATH.search(target):
-                            totals['production_lines_written'] += added.count('\n') + 1
+                            own['production_lines_written'] += added.count('\n') + 1
                 elif btype == 'tool_result' and block.get('is_error'):
-                    totals['tool_errors'] += 1
-                    totals['error:' + classify_error(result_text(block))] += 1
-                    totals['error_tool:' + names.get(block.get('tool_use_id'), '?')] += 1
+                    name = names.get(block.get('tool_use_id'), '?')
+                    if PLUMBING.match(name):
+                        continue
+                    category = classify_error(result_text(block))
+                    own['tool_errors'] += 1
+                    own['error:' + category] += 1
+                    own['error_tool:' + name] += 1
+                    if category in ('hook_block', 'worktree_guard'):
+                        own['guard_blocks'] += 1
     if last_text:
-        replies.append(reply_facts(last_text))
-    return calls, prompts
+        replies.append(dict(reply_facts(last_text), model=last_model))
+    return own, meta
 
 
 def alias(name):
@@ -202,6 +279,24 @@ def percentile(values, share):
         return 0
     ordered = sorted(values)
     return ordered[min(len(ordered) - 1, int(share * len(ordered)))]
+
+
+def version_key(version):
+    return [int(part) if part.isdigit() else 0 for part in version.split('.')]
+
+
+def reply_stats(replies):
+    words = sum(r['words'] for r in replies) or 1
+    count = len(replies) or 1
+    return {
+        'count': len(replies),
+        'median_words': statistics.median([r['words'] for r in replies]) if replies else 0,
+        'p90_words': percentile([r['words'] for r in replies], 0.9),
+        'dashes_per_1000_words': round(1000 * sum(r['dashes'] for r in replies) / words, 2),
+        'semicolons_per_1000_words': round(1000 * sum(r['semicolons'] for r in replies) / words, 2),
+        'share_with_bold': round(sum(r['bold'] for r in replies) / count, 4),
+        'share_ending_in_offer': round(sum(r['offer'] for r in replies) / count, 4),
+    }
 
 
 def setup_facts(home):
@@ -236,12 +331,38 @@ def setup_facts(home):
     return facts
 
 
+def concentration(sessions, totals):
+    """Metrics where one session holds half or more of the count, so a mean would mislead."""
+    found = {}
+    for metric in CONCENTRATED:
+        total = totals[metric]
+        if total < 10:
+            continue
+        top = max(sessions.values(), key=lambda s: s['all'][metric])
+        held = top['all'][metric]
+        if held * 2 >= total:
+            found[metric] = {'session': top['id'], 'count': held, 'total': total, 'share': round(held / total, 2)}
+    return found
+
+
 def collect(home, days, use_alias=False, now=None):
-    cutoff = (now or time.time()) - days * 86400
+    now = now or time.time()
+    cutoff = now - days * 86400
     since = time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(cutoff))
+    until = time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(now))
     totals, replies = Counter(), []
-    sessions, per_project, skipped_eval = [], Counter(), 0
+    split = {'main': Counter(), 'subagents': Counter()}
+    sessions, per_project = {}, Counter()
+    versions, skills, slash = set(), Counter(), Counter()
+    usage, skipped_eval = [], 0
     root = home / 'projects'
+
+    def record(session_id, project):
+        return sessions.setdefault(session_id, {
+            'id': session_id[:8], 'project': alias(project) if use_alias else project, 'own': Counter(),
+            'all': Counter(), 'context': [], 'cost': None, 'models': Counter(), 'versions': set(), 'main': False,
+            'file': None})
+
     for project in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []:
         files = [f for f in project.rglob('*.jsonl') if f.stat().st_mtime >= cutoff]
         if EVAL_SLUG.search(project.name):
@@ -249,33 +370,66 @@ def collect(home, days, use_alias=False, now=None):
             continue
         for path in files:
             is_sub = 'subagents' in path.parts
-            calls, prompts = scan(path, totals, replies if not is_sub else [], since)
-            if not calls and not prompts:
+            own, meta = scan(path, replies if not is_sub else [], since, until)
+            if not own['tool_calls'] and not own['prompts'] and not own['plumbing_calls']:
                 continue
+            totals.update(own)
+            usage.extend(meta['usage'].values())
+            split['subagents' if is_sub else 'main'].update({key: own[key] for key in SPLIT_KEYS})
+            session = record(path.parent.parent.name if is_sub else path.stem, project.name)
+            session['all'].update(own)
             if is_sub:
                 totals['subagent_transcripts'] += 1
-            else:
-                sessions.append((calls, prompts))
-                per_project[alias(project.name) if use_alias else project.name] += 1
-    tool_calls = sum(v for k, v in totals.items() if k.startswith('tool:'))
-    words = sum(r['words'] for r in replies) or 1
-    count = len(replies) or 1
+                continue
+            session['main'] = True
+            session['own'] = own
+            session['file'] = None if use_alias else str(path)
+            session['context'] = [context_of(u) for u in meta['usage'].values()]
+            session['cost'], session['models'], session['versions'] = meta['cost'], meta['models'], meta['versions']
+            per_project[session['project']] += 1
+            versions |= meta['versions']
+            skills.update(meta['skills'])
+            slash.update(meta['slash'])
+            if meta['skills'] or meta['slash']:
+                totals['sessions_with_skill'] += 1
+
+    mains = [s for s in sessions.values() if s['main']]
+    tool_calls = totals['tool_calls']
+    contexts = [c for s in mains for c in s['context']]
 
     def group(prefix):
         return dict(Counter({k[len(prefix):]: v for k, v in totals.items() if k.startswith(prefix)}).most_common())
 
+    def largest(session):
+        own = session['own']
+        return {
+            'session': session['id'], 'project': session['project'], 'tool_calls': own['tool_calls'],
+            'subagent_tool_calls': session['all']['tool_calls'] - own['tool_calls'], 'prompts': own['prompts'],
+            'compactions': own['compactions'], 'polling_loops': session['all']['polling_loop'],
+            'mean_context_tokens': int(statistics.mean(session['context'])) if session['context'] else 0,
+            'peak_context_tokens': max(session['context'], default=0),
+            'cost_usd_cumulative': round(session['cost'], 2) if session['cost'] else None,
+            'model': session['models'].most_common(1)[0][0] if session['models'] else None,
+            'version': max(session['versions'], key=version_key) if session['versions'] else None,
+        }
+
+    by_model = Counter(r['model'] for r in replies)
     gradle = totals['gradle_test_runs'] or 1
     produced = totals['production_lines_written'] or 1
     return {
+        'schema_version': SCHEMA,
         'window_days': days,
-        'sessions': len(sessions),
+        'window_end': until[:10],
+        'sessions': len(mains),
         'subagent_transcripts': totals['subagent_transcripts'],
         'eval_transcripts_skipped': skipped_eval,
+        'claude_code_versions': sorted(versions, key=version_key),
         'sessions_by_project': dict(per_project.most_common()),
-        'prompts_median': statistics.median([p for _, p in sessions]) if sessions else 0,
+        'prompts_median': statistics.median([s['own']['prompts'] for s in mains]) if mains else 0,
         'tool_calls': tool_calls,
-        'tool_calls_median': statistics.median([c for c, _ in sessions]) if sessions else 0,
-        'tool_calls_p90': percentile([c for c, _ in sessions], 0.9),
+        'plumbing_calls': totals['plumbing_calls'],
+        'tool_calls_median': statistics.median([s['own']['tool_calls'] for s in mains]) if mains else 0,
+        'tool_calls_p90': percentile([s['own']['tool_calls'] for s in mains], 0.9),
         'tool_errors': totals['tool_errors'],
         'tool_error_rate': round(totals['tool_errors'] / (tool_calls or 1), 4),
         'errors_by_category': group('error:'),
@@ -283,6 +437,14 @@ def collect(home, days, use_alias=False, now=None):
         'workarounds': {key: totals[key] for key in (
             'shell_for_read_or_search', 'shell_file_write', 'sleep', 'polling_loop', 'timeout_binary')},
         'shell_for_read_share': round(totals['shell_for_read_or_search'] / (tool_calls or 1), 4),
+        'main_and_subagents': {part: dict(counts) for part, counts in split.items()},
+        'concentration': concentration(sessions, totals),
+        'largest_sessions': [largest(s) for s in sorted(mains, key=lambda s: -s['all']['tool_calls'])[:5]],
+        # Every main session, sorted by ID, so a run can pick its judged sample without a second scan.
+        'session_list': [{'session': s['id'], 'project': s['project'], 'file': s['file'],
+                          'tool_calls': s['all']['tool_calls'], 'tool_errors': s['all']['tool_errors'],
+                          'prompts': s['own']['prompts'], 'compactions': s['own']['compactions']}
+                         for s in sorted(mains, key=lambda s: s['id'])],
         'tests': {
             'test_functions_added': totals['test_functions_added'],
             'production_lines_written': totals['production_lines_written'],
@@ -294,15 +456,25 @@ def collect(home, days, use_alias=False, now=None):
             'xcodebuild_test_runs': totals['xcodebuild_test_runs'],
             'xcodebuild_test_unfiltered': totals['xcodebuild_test_unfiltered'],
         },
-        'replies': {
-            'count': len(replies),
-            'median_words': statistics.median([r['words'] for r in replies]) if replies else 0,
-            'p90_words': percentile([r['words'] for r in replies], 0.9),
-            'dashes_per_1000_words': round(1000 * sum(r['dashes'] for r in replies) / words, 2),
-            'semicolons_per_1000_words': round(1000 * sum(r['semicolons'] for r in replies) / words, 2),
-            'share_with_bold': round(sum(r['bold'] for r in replies) / count, 4),
-            'share_ending_in_offer': round(sum(r['offer'] for r in replies) / count, 4),
+        'replies': reply_stats(replies),
+        'replies_by_model': {model: reply_stats([r for r in replies if r['model'] == model])
+                             for model, count in by_model.most_common() if model and count >= 10},
+        'tokens': {
+            'model_calls': len(usage),
+            'input': sum(int(u.get('input_tokens') or 0) for u in usage),
+            'output': sum(int(u.get('output_tokens') or 0) for u in usage),
+            'cache_read': sum(int(u.get('cache_read_input_tokens') or 0) for u in usage),
+            'cache_creation': sum(int(u.get('cache_creation_input_tokens') or 0) for u in usage),
         },
+        'context': {
+            'mean_tokens_per_call': int(statistics.mean(contexts)) if contexts else 0,
+            'peak_tokens': max(contexts, default=0),
+        },
+        'session_cost_usd_cumulative': round(sum(s['cost'] or 0 for s in mains), 2),
+        'skills': {'skill_tool': dict(skills.most_common()), 'slash_commands': dict(slash.most_common()),
+                   'sessions_with_skill': totals['sessions_with_skill']},
+        'token_commands': {'total': totals['token_commands'], 'connector_upload': totals['token_commands_connector'],
+                           'other': totals['token_commands_other']},
         'subagents': {'spawns': totals['agent_spawns'], 'spawns_without_model': totals['agent_spawns_without_model']},
         'compactions': totals['compactions'],
         'mcp_calls_by_server': group('mcp:'),
@@ -311,14 +483,159 @@ def collect(home, days, use_alias=False, now=None):
     }
 
 
+def clean(text, cap):
+    """One line of transcript text with token-shaped strings redacted, cut to `cap` characters."""
+    text = re.sub(r'\s+', ' ', SECRET.sub('<redacted-token>', str(text or ''))).strip()
+    return text if len(text) <= cap else text[:cap] + f' ...[+{len(text) - cap} chars]'
+
+
+def turns_of(path):
+    """One dict per turn of the main thread. A typed prompt or a slash command starts a turn."""
+    turns, turn, names, last_text = [], None, {}, ''
+
+    def start(number, stamp, prompt):
+        nonlocal turn, last_text
+        if turn:
+            turn['final'] = last_text
+        turn = {'line': number, 'stamp': stamp, 'prompt': prompt, 'before': last_text, 'final': '',
+                'tools': Counter(), 'notes': []}
+        turns.append(turn)
+        last_text = ''
+
+    with open(path, errors='replace') as handle:
+        for number, line in enumerate(handle, 1):
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            kind = event.get('type')
+            if kind == 'system' and 'compact' in str(event.get('subtype', '')) and turn:
+                turn['notes'].append(f'COMPACTION at line {number}')
+            if kind not in ('assistant', 'user') or event.get('isSidechain'):
+                continue
+            command = slash_command(event)
+            if command or is_prompt(event):
+                start(number, event.get('timestamp') or '', command or typed_text(event))
+                continue
+            content = event.get('message', {}).get('content')
+            if not isinstance(content, list):
+                continue
+            if turn is None:
+                start(number, event.get('timestamp') or '', '(the session starts with no typed prompt)')
+            for block in content:
+                if not isinstance(block, dict):
+                    continue
+                btype = block.get('type')
+                if kind == 'assistant' and btype == 'text':
+                    last_text = block.get('text', '')
+                elif btype == 'tool_use':
+                    name, args = block.get('name', '?'), block.get('input') or {}
+                    names[block.get('id')] = name
+                    turn['tools'][name] += 1
+                    if name == 'Bash':
+                        facts = bash_facts(str(args.get('command', '')))
+                        for fact, label in (('token_commands', 'TOKEN in a command'), ('polling_loop', 'POLL loop'),
+                                            ('gradle_test_unfiltered', 'UNFILTERED test run')):
+                            if facts[fact]:
+                                turn['notes'].append(f'{label} at line {number}')
+                    elif name == 'Skill':
+                        turn['notes'].append(f"SKILL {args.get('skill')}")
+                    elif name == 'Agent':
+                        turn['notes'].append(
+                            f"AGENT {args.get('subagent_type') or 'default'} / {args.get('model') or 'no-model'}: "
+                            f"{clean(args.get('description'), 80)} (brief {len(str(args.get('prompt')))} chars, line {number})")
+                elif btype == 'tool_result' and block.get('is_error'):
+                    text = result_text(block)
+                    turn['notes'].append(f"ERROR {names.get(block.get('tool_use_id'), '?')} "
+                                         f'[{classify_error(text)}] line {number}: {clean(text, 160)}')
+    if turn:
+        turn['final'] = last_text
+    return turns
+
+
+def digest(path, out_dir):
+    """Write prompts.md and timeline.md for one transcript, so a judge can read the whole session."""
+    turns = turns_of(path)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with open(out_dir / 'prompts.md', 'w') as out:
+        out.write('# Every typed prompt, with the end of the reply that came before it\n\n')
+        for index, turn in enumerate(turns, 1):
+            out.write(f"## P{index} | {turn['stamp'][:16]} | line {turn['line']}\n")
+            if turn['before']:
+                out.write(f"REPLY BEFORE (tail): {clean(turn['before'][-500:], 500)}\n\n")
+            out.write(f"PROMPT: {clean(turn['prompt'], 2500)}\n\n")
+    with open(out_dir / 'timeline.md', 'w') as out:
+        out.write('# One block per turn\n\n')
+        for index, turn in enumerate(turns, 1):
+            calls = ', '.join(f'{name} {count}' for name, count in turn['tools'].most_common(8))
+            out.write(f"## T{index} | {turn['stamp'][:16]} | line {turn['line']} | {sum(turn['tools'].values())} tool calls\n")
+            out.write(f"PROMPT: {clean(turn['prompt'], 400)}\n")
+            if calls:
+                out.write(f'TOOLS: {calls}\n')
+            for note in turn['notes'][:40]:
+                out.write(f'- {note}\n')
+            if len(turn['notes']) > 40:
+                out.write(f"- ...[{len(turn['notes']) - 40} more notes]\n")
+            out.write(f"FINAL REPLY ({len(turn['final'].split())} words): {clean(turn['final'], 700)}\n\n")
+    return len(turns)
+
+
+def show(path, first, count=12, out=sys.stdout):
+    """Print a short, redacted view of `count` transcript events from line `first`."""
+    with open(path, errors='replace') as handle:
+        for number, line in enumerate(handle, 1):
+            if number < first:
+                continue
+            if number >= first + count:
+                break
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            kind = event.get('type')
+            if kind == 'system':
+                print(number, 'system', event.get('subtype'), file=out)
+            if kind not in ('assistant', 'user'):
+                continue
+            content = event.get('message', {}).get('content')
+            if isinstance(content, str):
+                print(number, kind, 'TEXT', clean(content, 900), file=out)
+                continue
+            for block in content or []:
+                if not isinstance(block, dict):
+                    continue
+                btype = block.get('type')
+                if btype == 'text':
+                    print(number, kind, 'TEXT', clean(block.get('text'), 900), file=out)
+                elif btype == 'tool_use':
+                    print(number, kind, 'CALL', block.get('name'), clean(json.dumps(block.get('input')), 700), file=out)
+                elif btype == 'tool_result':
+                    label = 'RESULT ERROR' if block.get('is_error') else 'RESULT'
+                    print(number, kind, label, clean(result_text(block), 500), file=out)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--home', type=Path, default=Path.home() / '.claude')
     parser.add_argument('--days', type=int, default=14)
-    parser.add_argument('--alias', action='store_true', help='hash project names for a committed report')
-    parser.add_argument('--out', type=Path, help='write the JSON here instead of stdout')
+    parser.add_argument('--until', help='last day of the window as YYYY-MM-DD, to recount an earlier run')
+    parser.add_argument('--alias', action='store_true', help='hash project names')
+    parser.add_argument('--out', type=Path, help='the JSON file to write, or the folder for --digest')
+    parser.add_argument('--digest', type=Path, metavar='TRANSCRIPT', help='write prompts.md and timeline.md to --out')
+    parser.add_argument('--show', type=Path, metavar='TRANSCRIPT', help='print events from --line')
+    parser.add_argument('--line', type=int, default=1)
+    parser.add_argument('--count', type=int, default=12)
     args = parser.parse_args(argv)
-    text = json.dumps(collect(args.home, args.days, args.alias), indent=2)
+    if args.show:
+        show(args.show, args.line, args.count)
+        return 0
+    if args.digest:
+        if not args.out:
+            parser.error('--digest needs --out DIR')
+        print(f'{digest(args.digest, args.out)} turns written to {args.out}')
+        return 0
+    now = calendar.timegm(time.strptime(args.until + 'T23:59:59', '%Y-%m-%dT%H:%M:%S')) if args.until else None
+    text = json.dumps(collect(args.home, args.days, args.alias, now), indent=2)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text + '\n')
