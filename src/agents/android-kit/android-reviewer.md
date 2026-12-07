@@ -33,6 +33,10 @@ For a re-review, the caller also gives the prior findings table. Check each prio
    - **Blocker**: wrong behaviour, crash, security regression, data loss, or the task's requirement not met.
    - **Major**: correctness risk under realistic input, missing test for changed logic, breaks a rule from {@project_file_full} or the rule files
      the author should have known, unverified claim in the author's summary.
+   - **Major, checked on every review**: a test of changed logic that cannot fail, where you can name a one-line change to the
+     code that leaves every test green. An amount, number or date shown to the user that is formatted with the device locale
+     where the screen needs one fixed format. An identifier or personal data newly sent to a third-party SDK, an analytics
+     event or a log. A spec box ticked with no recorded evidence. New UI that clips or overlaps at 200% font scale.
    - **Nit**: everything else worth a sentence. Style only when a rule file states it.
    Do not invent findings to have some. If the diff is sound, say so.
 6. Compare against the plan, the task statement or the named spec criteria: list requirements implemented, missing, and anything changed outside
