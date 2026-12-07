@@ -26,6 +26,7 @@ has no attachment API, so the thread names the file or embeds the item's own `ur
 
 import argparse
 import base64
+import importlib.util
 import json
 import os
 import re
@@ -183,12 +184,44 @@ def scope_statement(doc):
     return f"This review covers the PR delta only, commits {rng} against `{target}`{counted}."
 
 
+def checked_line(doc):
+    """The checks that ran at the reviewed commit, so the author can see what the verdict rests on."""
+    scope = doc.get("scope") or {}
+    ran, skipped = scope.get("checked") or [], scope.get("not_checked") or []
+    if not ran and not skipped:
+        return ""
+    line = f"**Checked at `{scope.get('source_head', '?')[:12]}`:** " + ("; ".join(ran) if ran else "nothing ran") + "."
+    if skipped:
+        line += " **Not checked:** " + "; ".join(skipped) + "."
+    return line
+
+
+def citation_problems(doc, checkout):
+    """Citation errors at the reviewed commit, from check_citations.py beside this file (protocol.md §6)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location("check_citations", os.path.join(here, "check_citations.py"))
+    checker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checker)
+    head = (doc.get("scope") or {}).get("source_head", "")
+    try:
+        tree = checker.Tree(checkout, head)
+    except ValueError as err:
+        raise SystemExit(f"Cannot check citations at {head[:12] or 'an unnamed commit'}: {err}\n"
+                         "Run the poster from the reviewed checkout, name it with --checkout, "
+                         "or pass --skip-citation-check when no checkout exists.")
+    return [f"{fid} {cite}: {msg}" for level, fid, cite, msg in checker.check(doc, tree) if level == "error"]
+
+
 def summary_body(doc, threads_by_id=None, outside=()):
     threads_by_id = threads_by_id or {}
     outside_ids = {f["id"] for f in outside}
     verdict = doc["verdict"].replace("_", " ").capitalize()
     lines = [f"**Verdict: {verdict}.** {scope_statement(doc)}", "",
              "Severity: " + " · ".join(f"**{label}** {action}" for label, action in SEVERITY.values()), ""]
+
+    checked = checked_line(doc)
+    if checked:
+        lines += [checked, ""]
 
     threaded = [f for f in doc["findings"] if f["severity"] != "nit"]
     if threaded:
@@ -285,6 +318,10 @@ def validate(doc, base_dir=None):
                        if f.get("severity") == "blocker" and f.get("status", "open") in GATING]
     if gating_blockers and doc.get("verdict") != "request_changes":
         problems.append(f"verdict {doc.get('verdict')!r} but blockers still gate: {', '.join(gating_blockers)}")
+    for key in ("checked", "not_checked"):
+        value = (doc.get("scope") or {}).get(key, [])
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            problems.append(f"scope.{key} must be a list of strings")
     return problems
 
 
@@ -818,6 +855,10 @@ def main(argv=None):
                    help="reject instead of waiting for author when gated (Azure DevOps -10 rather than -5)")
     p.add_argument("--fail-on-verdict", action="store_true",
                    help="exit 1 when the computed vote is negative (for pipeline gating)")
+    p.add_argument("--checkout", default=".",
+                   help="checkout of the reviewed repository, for the citation check (default: the current directory)")
+    p.add_argument("--skip-citation-check", action="store_true",
+                   help="post without checking cited files and lines, for a run with no checkout")
     args = p.parse_args(argv)
 
     with open(args.findings) as fh:
@@ -828,6 +869,10 @@ def main(argv=None):
     problems = validate(doc, base_dir)
     if problems:
         raise SystemExit("findings.json rejected:\n  " + "\n  ".join(problems))
+    if not args.skip_citation_check:
+        wrong = citation_problems(doc, args.checkout)
+        if wrong:
+            raise SystemExit("Citations rejected, nothing was posted:\n  " + "\n  ".join(wrong))
 
     name = detect_host(args.host, doc)
     if args.emit_threads:

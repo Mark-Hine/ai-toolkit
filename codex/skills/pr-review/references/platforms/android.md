@@ -174,6 +174,20 @@ screen consumes it). Check:
 repositories, and data sources, plus UI navigation tests. **Prefer fakes over mocks** (`Fake*` naming is
 optional). Feed test-coverage findings with these expectations.
 
+**Tests that cannot fail.** A test proves a rule only when some one-line change to the code makes
+it fail. For each test of changed logic, name that change, such as 2 swapped flags, a branch routed
+to the wrong screen or a removed condition, and apply it in the scratch checkout when a finding or
+an approval rests on the test. Also look for an assertion on a fake's own stubbed value, a test
+whose result depends on the build machine's locale or time zone, and a preview or fixture that no
+longer shows the state it names. Grade by the risk of the path the test claims to cover. It is a
+Blocker only when that path is a protocol.md §3 surface such as auth, money or privacy, and Major
+otherwise (generic.md "Tests").
+
+**Locale and format ([HOUSE]).** An amount, number or date shown to the user takes an explicit
+`Locale` when the screen needs one fixed format, because `String.format`, `DecimalFormat` and
+`SimpleDateFormat` without one follow the device locale. A screen that mixes a pinned and an
+unpinned format is Major. Ask for one test under a non-English default locale.
+
 **Observability ([PLAY-VITALS]):** when the change adds a user journey or a failure path, check that
 failures reach handled-error reporting as non-fatals rather than a swallowed `catch`, and that any
 analytics event it declares is actually sent. Fatal-crash reporting alone leaves every non-crashing
