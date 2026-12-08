@@ -19,6 +19,13 @@ statuses onto `active`, `bot_resolved` and `human_resolved`, and the neutral vot
 `origin` remote URL. --dry-run prints every write unsent, and --emit-threads writes the intended
 threads as JSON so another client, such as an MCP server, can post identical content.
 
+Flags trim what is posted: --no-scope, --no-checked and --no-good drop those parts of the summary,
+--strip-local-paths replaces absolute local paths in every body with `<local>/name`, and
+--no-footers leaves the `_pr-review ..._` footers off. A live run writes the thread it posted for
+each finding back into findings.json under `posted`, and a re-run finds its threads by those IDs as
+well as by footer, which is what lets --no-footers stay idempotent. A `carried_over` list, the
+majors an earlier PR left open, gets its own table in the summary.
+
 A finding's optional `evidence` items (references/evidence.md) are attached when its thread is
 created. Azure DevOps takes each file as a pull-request attachment and the thread embeds it. GitHub
 has no attachment API, so the thread names the file or embeds the item's own `url`.
@@ -100,15 +107,52 @@ def thread_mentions(thread, text):
 # cannot always say who it is.
 RESOLVING = ("Verified fixed at", "Retracted.")
 REOPENING = ("Still open at", "Regressed at", "Partial at")
+# A --no-footers reply has no marker, so only the poster's exact sentence counts. A person who
+# writes "Verified fixed at ..." in their own words has resolved the thread themselves.
+_SHA = r"`[0-9a-fA-F]*`"
+RESOLVING_EXACT = re.compile(r"^(?:Verified fixed at %s \(criterion met\)\.|Retracted\. This finding was wrong, "
+                             r"see the review document for the correction\.)$" % _SHA)
+REOPENING_EXACT = re.compile(r"^(?:Still open at %s, re-verified against its criterion\.|"
+                             r"(?:Regressed|Partial) at %s\. The fix no longer holds\.)$" % (_SHA, _SHA))
+
+
+def poster_reply(body, prefixes, exact):
+    """A status reply of the poster's: tagged with a footer, or exactly the poster's sentence."""
+    body = body or ""
+    return bool(marker_of(body) and any(p in body for p in prefixes)) or bool(exact.match(body.strip()))
 
 
 def resolved_by_poster(bodies):
     for body in reversed(bodies):
-        if marker_of(body) and any(p in body for p in RESOLVING):
+        if poster_reply(body, RESOLVING, RESOLVING_EXACT):
             return True
-        if marker_of(body) and any(p in body for p in REOPENING):
+        if poster_reply(body, REOPENING, REOPENING_EXACT):
             return False
     return False
+
+
+# Absolute paths on a reviewer's machine, which say nothing to the author and expose a user name.
+LOCAL_PATH_RE = re.compile(r"(?<![\w.])(?:/(?:Users|home|private|var/folders|tmp|Volumes)/|[A-Za-z]:\\)[^\s`'\")\]|,;]+")
+
+
+def local_name(path):
+    """`<local>/name` for a file, and bare `<local>` for a home folder, whose name is the user's."""
+    parts = [p for p in re.split(r"[/\\]", path) if p]
+    home = parts[:1] in (["Users"], ["home"]) or [p.lower() for p in parts[1:2]] == ["users"]
+    if home and len(parts) <= (3 if parts[0].endswith(":") else 2):
+        return "<local>"
+    return "<local>/" + parts[-1]
+
+
+# A home folder whose name has spaces, as in `/Users/Jo Smith/x.kt`. It must be followed by a separator,
+# so a path at the end of a sentence does not swallow the words after it.
+SPACED_HOME_RE = re.compile(r"(?<![\w.])(?:/(?:Users|home)/|[A-Za-z]:\\Users\\)[^\s/\\`'\")\]|,;]+"
+                            r"(?: [^\s/\\`'\")\]|,;]+)+(?=[/\\])[^\s`'\")\]|,;]*")
+
+
+def strip_local_paths(text):
+    text = SPACED_HOME_RE.sub(lambda m: local_name(m.group(0)), text or "")
+    return LOCAL_PATH_RE.sub(lambda m: local_name(m.group(0)), text)
 
 
 def plural(n, word):
@@ -142,7 +186,7 @@ def evidence_block(item, url=None):
     return "\n\n".join(parts)
 
 
-def finding_body(f, urls=None):
+def finding_body(f, urls=None, footer=True):
     """The thread body. `urls` maps an evidence path to the URL the host gave its uploaded copy."""
     urls = urls or {}
     label, action = SEVERITY[f["severity"]]
@@ -158,7 +202,8 @@ def finding_body(f, urls=None):
     extra += [evidence_block(e, urls.get(e.get("path"))) for e in f.get("evidence") or []]
     if extra:
         parts += [""] + ["\n\n".join(extra)]
-    parts += ["", FOOTER.format(id=f["id"])]
+    if footer:
+        parts += ["", FOOTER.format(id=f["id"])]
     return "\n".join(parts)
 
 
@@ -196,12 +241,18 @@ def checked_line(doc):
     return line
 
 
+def sibling(name):
+    """Load a checker script that sits beside this file."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location(name, os.path.join(here, name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def citation_problems(doc, checkout):
     """Citation errors at the reviewed commit, from check_citations.py beside this file (protocol.md §6)."""
-    here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("check_citations", os.path.join(here, "check_citations.py"))
-    checker = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(checker)
+    checker = sibling("check_citations")
     head = (doc.get("scope") or {}).get("source_head", "")
     try:
         tree = checker.Tree(checkout, head)
@@ -212,14 +263,41 @@ def citation_problems(doc, checkout):
     return [f"{fid} {cite}: {msg}" for level, fid, cite, msg in checker.check(doc, tree) if level == "error"]
 
 
-def summary_body(doc, threads_by_id=None, outside=()):
+def claim_problems(doc, checkout, base_dir, run_commands=True, findings_path=None, allow_unsourced=False):
+    """Return (errors, warnings) from check_claims.py: claims that fail, excerpts not in their saved output,
+    and numbers or SHAs no claim covers (protocol.md §6). Without a checkout, command claims are not run."""
+    results = sibling("check_claims").check(doc, checkout, base_dir, run_commands, findings_path, allow_unsourced)
+    errors = [f"{where}: {msg}" for level, where, msg in results if level == "error"]
+    warnings = [f"{where}: {msg}" for level, where, msg in results if level != "error"]
+    return errors, warnings
+
+
+# Parts of the summary a flag can drop, all on by default.
+SUMMARY_PARTS = ("scope", "checked", "good", "footer")
+
+
+def carried_over_table(doc):
+    """The majors an earlier PR left open, under the IDs and threads they were posted with."""
+    rows = [r for r in doc.get("carried_over") or [] if isinstance(r, dict)]
+    if not rows:
+        return []
+    lines = ["**Carried over from earlier PRs:**", "", "| ID | Thread | Status | Finding | Evidence at this head |",
+             "|---|---|---|---|---|"]
+    for r in rows:
+        lines.append(f"| {cell(r.get('id', '?'))} | {cell(r.get('thread', ''))} | {cell(r.get('status', 'open'))} "
+                     f"| {cell(r.get('title', ''))} | {cell(r.get('evidence', ''))} |")
+    return lines + [""]
+
+
+def summary_body(doc, threads_by_id=None, outside=(), parts=SUMMARY_PARTS):
     threads_by_id = threads_by_id or {}
     outside_ids = {f["id"] for f in outside}
     verdict = doc["verdict"].replace("_", " ").capitalize()
-    lines = [f"**Verdict: {verdict}.** {scope_statement(doc)}", "",
+    scope = f" {scope_statement(doc)}" if "scope" in parts else ""
+    lines = [f"**Verdict: {verdict}.**{scope}", "",
              "Severity: " + " · ".join(f"**{label}** {action}" for label, action in SEVERITY.values()), ""]
 
-    checked = checked_line(doc)
+    checked = checked_line(doc) if "checked" in parts else ""
     if checked:
         lines += [checked, ""]
 
@@ -252,14 +330,17 @@ def summary_body(doc, threads_by_id=None, outside=()):
                   f"{f['pr_comment']}" for f in nits]
         lines.append("")
 
-    good = doc.get("genuinely_good") or []
+    lines += carried_over_table(doc)
+
+    good = doc.get("genuinely_good") or [] if "good" in parts else []
     if good:
         lines.append("**Good in this delta:**")
         lines += [f"- {g}" for g in good]
         lines.append("")
 
-    lines.append(SUMMARY_FOOTER)
-    return "\n".join(lines)
+    if "footer" in parts:
+        lines.append(SUMMARY_FOOTER)
+    return "\n".join(lines).rstrip("\n")
 
 
 def evidence_problems(f, base_dir=None):
@@ -361,23 +442,25 @@ def attach_evidence(host, f, base_dir):
     return urls
 
 
-def reconcile(host, doc, by_marker, base_dir=None):
+def reconcile(host, doc, by_marker, base_dir=None, footers=True, threads_by_id=None):
     """Create, reply to, resolve or reactivate one thread per threaded finding. Idempotent.
 
     Returns (threads_by_id, outside): every finding's thread, existing or new, and the findings the
-    host could not anchor at their line. Evidence is uploaded only for a thread being created, so a
-    re-run never uploads a file twice.
+    host could not anchor at their line. Pass `threads_by_id` to have it filled as threads are made,
+    so a caller still knows them when a later host call fails. Evidence is uploaded only for a
+    thread being created, so a re-run never uploads a file twice.
     """
     head = (doc.get("scope") or {}).get("source_head", "")[:12]
-    threads_by_id, outside = {}, []
+    threads_by_id = {} if threads_by_id is None else threads_by_id
+    outside = []
     for f in doc["findings"]:
         t = by_marker.get(f["id"])
         status = f.get("status", "open")
-        tag = REPLY_FOOTER.format(id=f["id"])
+        tag = REPLY_FOOTER.format(id=f["id"]) if footers else ""
         if t is None:
             # Nits live in the summary only. Fixed or retracted findings that never had a thread need none.
             if status in GATING and f["severity"] != "nit":
-                body = finding_body(f, attach_evidence(host, f, base_dir))
+                body = finding_body(f, attach_evidence(host, f, base_dir), footers)
                 t = host.create_thread(body, f.get("file"), f.get("line"))
                 if t is None:
                     outside.append(f)
@@ -388,19 +471,19 @@ def reconcile(host, doc, by_marker, base_dir=None):
         tstatus = t.get("status")
         if tstatus == HUMAN_RESOLVED:
             if status in ("regressed", "partial") and not thread_mentions(t, f"Marked {status}"):
-                host.reply(t, f"Marked {status} at `{head}`. Left as the reviewer disposed it. {tag}")
+                host.reply(t, f"Marked {status} at `{head}`. Left as the reviewer disposed it. {tag}".rstrip())
             continue  # a human closed this conversation; never reopen it
         if status == "open" and tstatus == BOT_RESOLVED and f["severity"] != "question":
-            host.reply(t, f"Still open at `{head}`, re-verified against its criterion. {tag}")
+            host.reply(t, f"Still open at `{head}`, re-verified against its criterion. {tag}".rstrip())
             host.set_status(t, "active")
         elif status in ("regressed", "partial") and tstatus == BOT_RESOLVED:
-            host.reply(t, f"{status.capitalize()} at `{head}`. The fix no longer holds. {tag}")
+            host.reply(t, f"{status.capitalize()} at `{head}`. The fix no longer holds. {tag}".rstrip())
             host.set_status(t, "active")
         elif status == "fixed" and tstatus == ACTIVE:
-            host.reply(t, f"Verified fixed at `{head}` (criterion met). {tag}")
+            host.reply(t, f"Verified fixed at `{head}` (criterion met). {tag}".rstrip())
             host.set_status(t, "resolved")
         elif status == "retracted" and tstatus == ACTIVE:
-            host.reply(t, f"Retracted. This finding was wrong, see the review document for the correction. {tag}")
+            host.reply(t, f"Retracted. This finding was wrong, see the review document for the correction. {tag}".rstrip())
             host.set_status(t, "closed")
     return threads_by_id, outside
 
@@ -563,11 +646,11 @@ class AzureDevOps:
 
     def upsert_summary(self, body, existing):
         if existing is None:
-            self.create_thread(body)
-        else:
-            # Edit the summary in place so the PR keeps one current summary.
-            self.http.call("PATCH", f"{self.base}/threads/{existing['id']}/comments/1?api-version={self.API}",
-                           {"content": body})
+            return self.create_thread(body).get("id")
+        # Edit the summary in place so the PR keeps one current summary.
+        self.http.call("PATCH", f"{self.base}/threads/{existing['id']}/comments/1?api-version={self.API}",
+                       {"content": body})
+        return existing["id"]
 
     def vote(self, neutral):
         data = self.http.call("GET", f"{self.org_url}/_apis/connectionData?api-version={self.API}-preview") or {}
@@ -705,14 +788,14 @@ query($o:String!,$n:String!,$pr:Int!,$after:String){
         self._graphql(f"mutation($t:ID!){{{mutation}(input:{{threadId:$t}}){{thread{{id isResolved}}}}}}",
                       {"t": thread["id"]}, read_only=False)
 
-    def _summary_comment(self):
+    def _summary_comment(self, known_id=None):
         page = 1
         while True:
             batch = self.http.call("GET", f"{self.repo_api}/issues/{self.pr}/comments?per_page=100&page={page}")
             if not batch:
                 return None
             for c in batch:
-                if marker_of(c.get("body")) == SUMMARY_ID:
+                if marker_of(c.get("body")) == SUMMARY_ID or (known_id and c.get("id") == known_id):
                     return c
             if len(batch) < 100:
                 return None
@@ -720,11 +803,12 @@ query($o:String!,$n:String!,$pr:Int!,$after:String){
 
     def upsert_summary(self, body, existing):
         # The summary is a PR conversation comment, not a review thread, so look it up here.
-        current = self._summary_comment()
+        current = self._summary_comment((existing or {}).get("id"))
         if current is None:
-            self.http.call("POST", f"{self.repo_api}/issues/{self.pr}/comments", {"body": body})
-        else:
-            self.http.call("PATCH", f"{self.repo_api}/issues/comments/{current['id']}", {"body": body})
+            raw = self.http.call("POST", f"{self.repo_api}/issues/{self.pr}/comments", {"body": body})
+            return (raw or {}).get("id")
+        self.http.call("PATCH", f"{self.repo_api}/issues/comments/{current['id']}", {"body": body})
+        return current["id"]
 
     def vote(self, neutral):
         event = self.EVENT[neutral]
@@ -804,6 +888,48 @@ class Recorder:
         self.actions.append({"action": "vote", "vote": neutral})
 
 
+class LocalPathScrubber:
+    """Wraps a host so every body it sends has absolute local paths replaced (--strip-local-paths)."""
+
+    def __init__(self, host):
+        self.host = host
+
+    def __getattr__(self, name):
+        return getattr(self.host, name)
+
+    def create_thread(self, body, path=None, line=None, status="active"):
+        return self.host.create_thread(strip_local_paths(body), path, line, status)
+
+    def reply(self, thread, body):
+        return self.host.reply(thread, strip_local_paths(body))
+
+    def upsert_summary(self, body, existing):
+        return self.host.upsert_summary(strip_local_paths(body), existing)
+
+
+def thread_key(t):
+    """The ID a thread is recorded under in `posted`: the thread ID, or GitHub's first comment ID."""
+    return t.get("id") or t.get("first_comment")
+
+
+def posted_ids(doc, host_name, pr):
+    """The finding ID -> thread key map a live run recorded under `posted`, when it was for this host and PR."""
+    posted = doc.get("posted") or {}
+    if posted.get("host") != host_name or str(posted.get("pr")) != str(pr):
+        return {}
+    return posted.get("threads") or {}
+
+
+def index_posted(threads, doc, host_name, pr):
+    """Map finding ID -> thread for the threads `posted` recorded on this host and PR."""
+    by_key = {}
+    for t in threads:
+        for key in (t.get("id"), t.get("first_comment")):
+            if key is not None:
+                by_key[key] = t
+    return {fid: by_key[key] for fid, key in posted_ids(doc, host_name, pr).items() if key in by_key}
+
+
 def build_host(name, args, doc):
     if name == "azure":
         token = first_env("SYSTEM_ACCESSTOKEN", "AZURE_DEVOPS_EXT_PAT")
@@ -828,14 +954,62 @@ def build_host(name, args, doc):
 HOSTS = {"azure", "github"}
 
 
-def run(host, doc, args, base_dir=None):
-    by_marker = index_threads(host.threads())
-    threads_by_id, outside = reconcile(host, doc, by_marker, base_dir)
-    host.upsert_summary(summary_body(doc, threads_by_id, outside), by_marker.get(SUMMARY_ID))
+def summary_parts(args):
+    return tuple(p for p in SUMMARY_PARTS
+                 if not getattr(args, "no_" + ("footers" if p == "footer" else p), False))
+
+
+def posted_from(state):
+    posted = {fid: thread_key(t) for fid, t in state.get("threads", {}).items() if thread_key(t) is not None}
+    if state.get("summary") is not None:
+        posted[SUMMARY_ID] = state["summary"]
+    return posted
+
+
+def run(host, doc, args, base_dir=None, host_name=None, pr=None, state=None):
+    """Post or reconcile everything. Returns (vote, posted), where posted maps finding ID -> thread key.
+
+    `state` collects the threads as they are made, so the caller can record them even when a later
+    call, such as the vote, fails.
+    """
+    state = {} if state is None else state
+    state.setdefault("threads", {})
+    if getattr(args, "strip_local_paths", False):
+        host = LocalPathScrubber(host)
+    threads = host.threads()
+    by_marker = index_threads(threads)
+    for fid, t in index_posted(threads, doc, host_name, pr).items():
+        by_marker.setdefault(fid, t)
+    footers = not getattr(args, "no_footers", False)
+    threads_by_id, outside = reconcile(host, doc, by_marker, base_dir, footers, state["threads"])
+    existing = by_marker.get(SUMMARY_ID)
+    known = posted_ids(doc, host_name, pr).get(SUMMARY_ID)
+    if existing is None and known is not None and host_name == "github":
+        # GitHub keeps the summary as a PR conversation comment, outside the review threads. On
+        # Azure DevOps a summary missing from the threads was deleted, so a new one is created.
+        existing = {"id": known}
+    state["summary"] = host.upsert_summary(summary_body(doc, threads_by_id, outside, summary_parts(args)), existing)
     vote = compute_vote(doc, by_marker, args.vote_reject)
     if not args.no_vote:
         host.vote(vote)
-    return vote
+    return vote, posted_from(state)
+
+
+def record_posted(path, doc, host_name, pr, posted):
+    """Write the posted thread IDs back into findings.json, so a re-run finds them without footers."""
+    if not posted:
+        return
+    # Merge into what earlier runs recorded, so a run that fails partway keeps the threads it never
+    # reached. Without footers they are the only way a re-run finds those threads.
+    threads = dict(posted_ids(doc, host_name, pr))
+    threads.update(posted)
+    doc["posted"] = {"host": host_name, "pr": str(pr), "threads": threads}
+    # Write beside the file, then replace it, so a failed write never leaves findings.json half written.
+    tmp = path + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(doc, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    os.replace(tmp, path)
 
 
 def main(argv=None):
@@ -859,6 +1033,20 @@ def main(argv=None):
                    help="checkout of the reviewed repository, for the citation check (default: the current directory)")
     p.add_argument("--skip-citation-check", action="store_true",
                    help="post without checking cited files and lines, for a run with no checkout")
+    p.add_argument("--no-scope", action="store_true", help="leave the scope statement out of the summary")
+    p.add_argument("--no-checked", action="store_true", help="leave the Checked at line out of the summary")
+    p.add_argument("--no-good", action="store_true", help="leave the Good in this delta list out of the summary")
+    p.add_argument("--no-footers", action="store_true",
+                   help="leave the _pr-review ..._ footers off. A re-run then finds its threads only by the "
+                        "IDs a live run wrote back under `posted`")
+    p.add_argument("--strip-local-paths", action="store_true",
+                   help="replace absolute local paths in every body with <local>/name")
+    p.add_argument("--allow-unsourced-excerpts", action="store_true",
+                   help="warn instead of refusing when an excerpt names no excerpt_source, for a review "
+                        "written before that field existed")
+    p.add_argument("--skip-claim-check", action="store_true",
+                   help="post without re-running the claims' commands. Saved-output claims and excerpts are "
+                        "still checked")
     args = p.parse_args(argv)
 
     with open(args.findings) as fh:
@@ -873,11 +1061,19 @@ def main(argv=None):
         wrong = citation_problems(doc, args.checkout)
         if wrong:
             raise SystemExit("Citations rejected, nothing was posted:\n  " + "\n  ".join(wrong))
+    errors, warnings = claim_problems(doc, args.checkout, base_dir,
+                                      run_commands=not (args.skip_claim_check or args.skip_citation_check),
+                                      findings_path=args.findings, allow_unsourced=args.allow_unsourced_excerpts)
+    if errors:
+        raise SystemExit("Claims or excerpts rejected, nothing was posted:\n  " + "\n  ".join(errors))
+    if warnings:
+        print(f"WARN: {plural(len(warnings), 'claim warning')} from check_claims.py:\n  "
+              + "\n  ".join(warnings), file=sys.stderr)
 
     name = detect_host(args.host, doc)
     if args.emit_threads:
         recorder = Recorder()
-        vote = run(recorder, doc, args, base_dir)
+        vote, _ = run(recorder, doc, args, base_dir)
         with open(args.emit_threads, "w") as fh:
             json.dump({"host": name, "actions": recorder.actions}, fh, indent=2, ensure_ascii=False)
         print(f"host={name} vote={vote} actions={len(recorder.actions)} written to {args.emit_threads}")
@@ -886,10 +1082,16 @@ def main(argv=None):
     host, missing = build_host(name, args, doc)
     if missing and not args.dry_run:
         raise SystemExit(f"Missing for {name}: " + ", ".join(missing))
+    pr = getattr(host, "pr", None)
+    state = {}
     try:
-        vote = run(host, doc, args, base_dir)
+        vote, _ = run(host, doc, args, base_dir, name, pr, state)
     except HostError as e:
         raise SystemExit(f"{name}: {e}")
+    finally:
+        # Record what was posted even when a later call failed, so a re-run updates those threads.
+        if not args.dry_run:
+            record_posted(args.findings, doc, name, pr, posted_from(state))
     print(f"host={name} vote={vote} verdict={doc['verdict']} findings={len(doc['findings'])}")
     if args.fail_on_verdict and vote in ("waiting_for_author", "reject"):
         return 1

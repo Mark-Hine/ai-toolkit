@@ -249,6 +249,9 @@ ending ✔ when clean. Queries are called out in **bold** with the ask stated as
 - Ticket reconciliation: unique ticket references vs the count the description claims, with example
   unticketed or mislabeled commits by SHA. Omit if the project doesn't use ticket keys in commits.
 
+Every count and SHA in these bullets comes from `scripts/manifest_stats.py` and carries a claim in
+findings.json (output.md), so the poster can re-run it.
+
 ## Cross-repo twins *(conditional)*
 
 Only when the same change was reviewed in a paired repo (a mobile platform pair, a client and its

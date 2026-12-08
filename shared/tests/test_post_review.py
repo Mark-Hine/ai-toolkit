@@ -246,6 +246,11 @@ class AzureAdapterTest(unittest.TestCase):
         self.assertEqual(('PATCH', {'content': 'body'}), (ado.http.calls[1][0], ado.http.calls[1][2]))
         self.assertIn('/threads/8/comments/1', ado.http.calls[1][1])
 
+    def test_summary_returns_its_thread_id_for_posted(self):
+        ado, _ = self.make([{'id': 41, 'status': 'active', 'comments': [{'content': 'summary'}]}])
+        self.assertEqual(41, ado.upsert_summary('summary', None))
+        self.assertEqual(8, ado.upsert_summary('summary', {'id': 8}))
+
     def test_vote_values(self):
         ado, _ = self.make([{'authenticatedUser': {'id': 'me'}}, {}])
         ado.vote('waiting_for_author')
@@ -512,6 +517,51 @@ class CitationGateTest(unittest.TestCase):
     def test_the_skip_flag_posts_without_a_checkout(self):
         self.assertEqual(0, self.post(finding('M1', 'major', line=30), head='0' * 40, extra=['--skip-citation-check']))
 
+    def post_claim(self, expected, extra=()):
+        path = Path(self.tmp.name) / 'f.json'
+        d = doc(finding('M1', 'major', line=3, pr_comment='1 commit is in range.'), verdict='approve_with_comments',
+                source_head=self.head)
+        d['claims'] = [{'text': '1 commit', 'command': 'git rev-list --count HEAD', 'expected': expected}]
+        path.write_text(json.dumps(d))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = post_review.main([str(path), '--host', 'azure', '--emit-threads', str(self.out),
+                                     '--checkout', str(self.repo), *extra])
+        return code, err.getvalue()
+
+    def test_posts_when_every_claim_reproduces(self):
+        self.assertEqual((0, ''), self.post_claim('1'))
+        self.assertTrue(self.out.exists())
+
+    def test_refuses_to_post_a_claim_its_command_contradicts(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.post_claim('11')
+        self.assertIn('Claims or excerpts rejected, nothing was posted', str(raised.exception))
+        self.assertFalse(self.out.exists())
+        self.assertEqual(0, self.post_claim('11', extra=['--skip-claim-check'])[0])
+
+    def test_refuses_to_post_an_excerpt_with_no_saved_output(self):
+        item = {'kind': 'unit_test', 'caption': 'c', 'method': 'm', 'excerpt': 'expected true'}
+        with self.assertRaises(SystemExit) as raised:
+            self.post(finding('M1', 'major', line=3, evidence=[item]))
+        self.assertIn('no excerpt_source', str(raised.exception))
+        self.assertFalse(self.out.exists())
+
+    def test_the_flag_lets_an_older_review_post_an_unsourced_excerpt(self):
+        item = {'kind': 'unit_test', 'caption': 'c', 'method': 'm', 'excerpt': 'expected true'}
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(0, self.post(finding('M1', 'major', line=3, evidence=[item]),
+                                          extra=['--allow-unsourced-excerpts']))
+        self.assertIn('no excerpt_source', err.getvalue())
+        self.assertTrue(self.out.exists())
+
+    def test_uncovered_figures_warn_but_still_post(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(0, self.post(finding('M1', 'major', line=3, pr_comment='3 callers skip it.')))
+        self.assertIn('uncovered number 3', err.getvalue())
+
 
 class CheckedLineTest(unittest.TestCase):
     def test_summary_names_the_checks_that_ran_and_the_ones_that_could_not(self):
@@ -528,6 +578,210 @@ class CheckedLineTest(unittest.TestCase):
     def test_validate_rejects_a_checked_field_that_is_not_a_list_of_strings(self):
         self.assertIn('scope.checked must be a list of strings',
                       post_review.validate(doc(finding('N1', 'nit'), verdict='approve', checked='tests passed')))
+
+
+
+class StatefulHost:
+    """A host whose threads persist between runs, numbered from 100, for flag and write-back tests."""
+
+    def __init__(self):
+        self.threads_store, self.summary, self.sent = [], None, []
+
+    def threads(self):
+        return [dict(t, comments=list(t['comments'])) for t in self.threads_store]
+
+    def create_thread(self, body, path=None, line=None, status='active'):
+        t = {'id': 100 + len(self.threads_store), 'status': ACTIVE, 'comments': [body], 'url': None}
+        self.threads_store.append(t)
+        self.sent.append(body)
+        return dict(t)
+
+    def reply(self, thread, body):
+        self.sent.append(body)
+        next(t for t in self.threads_store if t['id'] == thread['id'])['comments'].append(body)
+
+    def set_status(self, thread, status):
+        next(t for t in self.threads_store if t['id'] == thread['id'])['status'] = (
+            ACTIVE if status == 'active' else BOT)
+
+    def upsert_summary(self, body, existing):
+        self.sent.append(body)
+        self.summary = body
+        return 'S1'
+
+    def vote(self, neutral):
+        pass
+
+
+def flags(**extra):
+    base = dict(vote_reject=False, no_vote=True, no_scope=False, no_checked=False, no_good=False,
+                no_footers=False, strip_local_paths=False)
+    return type('Args', (), dict(base, **extra))()
+
+
+class PosterFlagTest(unittest.TestCase):
+    def setUp(self):
+        self.doc = doc(finding('M1', 'major', pr_comment='See /Users/someone/scratch/pr-1/a.kt for the trace.'),
+                       verdict='approve_with_comments', checked=['3 tests passed'])
+        self.doc['genuinely_good'] = ['Clean mapper']
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_summary_parts_can_be_dropped(self):
+        full = post_review.summary_body(self.doc)
+        bare = post_review.summary_body(self.doc, parts=())
+        for text in ('This review covers the PR delta only', 'Checked at', 'Good in this delta', 'pr-review summary'):
+            self.assertIn(text, full)
+            self.assertNotIn(text, bare)
+        self.assertTrue(bare.startswith('**Verdict: Approve with comments.**\n'))
+
+    def test_carried_over_majors_get_their_own_table(self):
+        self.doc['carried_over'] = [{'id': '79310-M1', 'thread': 428934, 'status': 'open', 'title': 'Every push alerts',
+                                     'evidence': '`Svc.kt:56-58` unchanged'}]
+        body = post_review.summary_body(self.doc)
+        self.assertIn('**Carried over from earlier PRs:**', body)
+        self.assertIn('| 79310-M1 | 428934 | open | Every push alerts | `Svc.kt:56-58` unchanged |', body)
+        self.assertNotIn('Carried over', post_review.summary_body(doc(finding('N1', 'nit'), verdict='approve')))
+
+    def test_local_paths_are_stripped_from_every_body(self):
+        self.assertEqual('see <local>/a.png and <local>/f.txt, not https://host/Users/x',
+                         post_review.strip_local_paths('see /Users/me/x/pr-review-evidence/a.png and C:\\Users\\m\\f.txt, '
+                                                       'not https://host/Users/x'))
+        host = StatefulHost()
+        post_review.run(host, self.doc, flags(strip_local_paths=True), host_name='azure', pr=1)
+        self.assertTrue(all('/Users/' not in b for b in host.sent))
+        self.assertIn('See <local>/a.kt for the trace.', host.sent[0])
+
+    def test_footerless_reruns_find_their_threads_by_the_ids_written_back(self):
+        host = StatefulHost()
+        vote, posted = post_review.run(host, self.doc, flags(no_footers=True), host_name='azure', pr=1)
+        self.assertEqual({'M1': 100, 'summary': 'S1'}, posted)
+        self.assertTrue(all('_pr-review' not in b for b in host.sent))
+        path = Path(self.tmp.name) / 'f.json'
+        post_review.record_posted(str(path), self.doc, 'azure', 1, posted)
+        again = json.loads(path.read_text())
+        self.assertEqual({'host': 'azure', 'pr': '1', 'threads': {'M1': 100, 'summary': 'S1'}}, again['posted'])
+        again['findings'][0]['status'] = 'fixed'
+        post_review.run(host, again, flags(no_footers=True), host_name='azure', pr=1)
+        self.assertEqual(1, len(host.threads_store))
+        self.assertEqual(BOT, host.threads_store[0]['status'])
+        self.assertEqual('Verified fixed at `abc123def456` (criterion met).', host.threads_store[0]['comments'][-1])
+        # IDs recorded for another PR are ignored, so a footerless run there starts fresh.
+        self.assertEqual({}, post_review.index_posted(host.threads(), again, 'azure', 2))
+
+    def test_a_footerless_status_reply_still_counts_as_the_posters(self):
+        self.assertTrue(post_review.resolved_by_poster(['body', 'Verified fixed at `abc` (criterion met).']))
+        self.assertTrue(post_review.resolved_by_poster(['body', 'Verified fixed at `ABC123` (criterion met).']))
+        self.assertFalse(post_review.resolved_by_poster(['body', 'Still open at `abc`, re-verified.']))
+        self.assertFalse(post_review.resolved_by_poster(['body', 'I fixed it']))
+
+    def test_a_person_who_writes_the_posters_words_resolved_it_themselves(self):
+        for comment in ('Verified fixed at abc, thanks', 'Verified fixed at `abc` (criterion met). Thanks!',
+                        'Retracted. I disagree with this finding.'):
+            with self.subTest(comment=comment):
+                self.assertFalse(post_review.resolved_by_poster(['body', comment]))
+
+    def test_threads_are_recorded_when_a_later_call_fails(self):
+        host = StatefulHost()
+
+        def refuse(neutral):
+            raise post_review.HostError(403, 'vote refused')
+        host.vote = refuse
+        state = {}
+        with self.assertRaises(post_review.HostError):
+            post_review.run(host, self.doc, flags(no_footers=True, no_vote=False), host_name='azure', pr=1, state=state)
+        posted = post_review.posted_from(state)
+        self.assertEqual({'M1': 100, 'summary': 'S1'}, posted)
+        path = Path(self.tmp.name) / 'f.json'
+        post_review.record_posted(str(path), self.doc, 'azure', 1, posted)
+        post_review.run(host, json.loads(path.read_text()), flags(no_footers=True), host_name='azure', pr=1)
+        self.assertEqual(1, len(host.threads_store))
+        self.assertEqual(['f.json'], [p.name for p in Path(self.tmp.name).iterdir()])
+
+    def post_live(self, host, extra=()):
+        """Run main() against a fake host, as a live run. Returns the findings.json it leaves behind."""
+        path = Path(self.tmp.name) / 'live.json'
+        path.write_text(json.dumps(self.doc))
+        host.pr = 7
+        build = post_review.build_host
+        post_review.build_host = lambda name, args, doc: (host, [])
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                post_review.main([str(path), '--host', 'azure', '--skip-citation-check', *extra])
+        finally:
+            post_review.build_host = build
+            self.left = json.loads(path.read_text())
+
+    def test_a_live_run_writes_its_thread_ids_back_to_findings_json(self):
+        self.post_live(StatefulHost(), ['--no-vote'])
+        self.assertEqual({'host': 'azure', 'pr': '7', 'threads': {'M1': 100, 'summary': 'S1'}}, self.left['posted'])
+        self.assertEqual(self.doc['findings'], self.left['findings'])
+
+    def test_a_live_run_that_fails_at_the_vote_still_writes_its_thread_ids_back(self):
+        host = StatefulHost()
+
+        def refuse(neutral):
+            raise post_review.HostError(403, 'vote refused')
+        host.vote = refuse
+        with self.assertRaises(SystemExit):
+            self.post_live(host)
+        self.assertEqual({'M1': 100, 'summary': 'S1'}, self.left['posted']['threads'])
+
+    def test_a_dry_run_leaves_findings_json_as_it_was(self):
+        self.post_live(StatefulHost(), ['--no-vote', '--dry-run'])
+        self.assertNotIn('posted', self.left)
+
+    def test_a_deleted_azure_summary_is_created_again(self):
+        seen = []
+
+        class Host(StatefulHost):
+            def upsert_summary(self, body, existing):
+                seen.append(existing)
+                return 'S2'
+        d = dict(self.doc, posted={'host': 'azure', 'pr': '1', 'threads': {'summary': 41}})
+        _, posted = post_review.run(Host(), d, flags(), host_name='azure', pr=1)
+        self.assertEqual([None], seen)
+        self.assertEqual('S2', posted['summary'])
+        # GitHub keeps its summary outside the review threads, so there the recorded ID is the way to find it.
+        d['posted']['host'] = 'github'
+        post_review.run(Host(), d, flags(), host_name='github', pr=1)
+        self.assertEqual({'id': 41}, seen[1])
+
+    def test_a_home_folder_alone_becomes_local(self):
+        self.assertEqual('in <local> and <local>', post_review.strip_local_paths('in /Users/mark.hine and /home/bob/'))
+        self.assertEqual('<local>/x.kt is open, and <local> too', post_review.strip_local_paths(
+            '/Users/Jo Smith/proj/x.kt is open, and /Users/jo too'))
+
+    def test_a_failed_run_keeps_the_threads_earlier_runs_recorded(self):
+        path = Path(self.tmp.name) / 'f.json'
+        doc = dict(self.doc, posted={'host': 'azure', 'pr': '1', 'threads': {'M1': 100, 'M2': 101, 'summary': 'S1'}})
+        post_review.record_posted(str(path), doc, 'azure', 1, {'M1': 100})
+        self.assertEqual({'M1': 100, 'M2': 101, 'summary': 'S1'}, json.loads(path.read_text())['posted']['threads'])
+        # A record for another PR is replaced, not merged.
+        post_review.record_posted(str(path), doc, 'azure', 2, {'M1': 7})
+        self.assertEqual({'M1': 7}, json.loads(path.read_text())['posted']['threads'])
+
+    def test_a_dry_run_writes_nothing_back(self):
+        path = Path(self.tmp.name) / 'f.json'
+        path.write_text(json.dumps(self.doc))
+        env = {k: v for k, v in os.environ.items() if k not in ('SYSTEM_ACCESSTOKEN', 'AZURE_DEVOPS_EXT_PAT')}
+        result = subprocess.run([sys.executable, str(SCRIPTS / 'post_review.py'), str(path), '--host', 'azure',
+                                 '--dry-run', '--skip-citation-check', '--no-vote', '--no-footers',
+                                 '--org-url', 'https://dev.azure.com/org', '--project', 'P', '--repo', 'r', '--pr', '1'],
+                                capture_output=True, text=True, env=env)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotIn('posted', json.loads(path.read_text()))
+
+    def test_emit_writes_nothing_back(self):
+        path = Path(self.tmp.name) / 'f.json'
+        path.write_text(json.dumps(self.doc))
+        out = path.parent / 'threads.json'
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            post_review.main([str(path), '--host', 'azure', '--emit-threads', str(out), '--skip-citation-check',
+                              '--no-footers', '--no-scope'])
+        self.assertNotIn('posted', json.loads(path.read_text()))
+        summary = [a for a in json.loads(out.read_text())['actions'] if a['action'] == 'summary'][0]['body']
+        self.assertNotIn('This review covers', summary)
 
 
 if __name__ == '__main__':

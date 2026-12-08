@@ -8,7 +8,13 @@ sources: house
 Local mode posts nothing unless the user asks. When they ask, post through one of the routes below.
 The poster first runs `scripts/check_citations.py` at `scope.source_head` in the current directory,
 or in the directory `--checkout` names, and refuses to post while a cited file or line is wrong.
-`--skip-citation-check` is for a run that has no checkout of the reviewed repository.
+It then runs `scripts/check_claims.py` there, and refuses to post while a claim's command no longer
+prints its expected value or an excerpt line is missing from its `excerpt_source`. It prints the
+warnings, such as a number no claim covers, and posts anyway. For a review written before
+`excerpt_source` existed, `--allow-unsourced-excerpts` turns a missing source into a warning.
+`--skip-citation-check` is for a run that has no checkout of the reviewed repository, and it also
+skips the claims' commands. `--skip-claim-check` skips only the commands. Saved-output claims and
+excerpts are checked in every run.
 CI posting is in [`ci.md`](ci.md). Every route posts the same content, because each one starts from
 `scripts/post_review.py`, either running it or posting what it emits.
 
@@ -26,6 +32,7 @@ CI posting is in [`ci.md`](ci.md). Every route posts the same content, because e
   - a severity legend;
   - an index that links every finding's thread;
   - the nits;
+  - a "Carried over from earlier PRs" table, when findings.json has a `carried_over` list;
   - the "Good in this delta" list.
 
   Nits get no thread of their own, so a branch policy that requires every comment to be resolved
@@ -33,6 +40,10 @@ CI posting is in [`ci.md`](ci.md). Every route posts the same content, because e
 - **A footer marker** such as `_pr-review M1 · see the review summary on this PR for every finding_`
   ends every body. Re-runs find their threads by it, so a re-review updates threads instead of
   duplicating them. The poster also recognises the older `[pr-review:M1]` marker.
+- **Thread IDs written back.** A live run records the thread it posted for each finding, and the
+  summary, in findings.json under `posted`. It writes them even when a later call fails, such as
+  a refused vote, and replaces the file in one step. A re-run on the same host and PR finds its
+  threads by those IDs as well as by footer.
 - **No vote** unless the user asks. The vote lands under the user's name.
 
 ## Before posting
@@ -45,6 +56,16 @@ CI posting is in [`ci.md`](ci.md). Every route posts the same content, because e
 
 The poster picks the host from `--host`, then `scope.host` in findings.json, then the CI
 environment, then the `origin` remote URL.
+
+These flags trim what lands on the PR:
+
+| Flag | Effect |
+|---|---|
+| `--no-scope` | leaves the scope statement out of the summary's verdict line |
+| `--no-checked` | leaves out the "Checked at" line |
+| `--no-good` | leaves out the "Good in this delta" list |
+| `--no-footers` | leaves the `_pr-review ..._` footers off every body. A re-run then finds its threads only through `posted`, so keep the findings.json a live run wrote back, or the re-run posts duplicates. A status reply without a footer counts as the poster's only when it is the poster's exact sentence, so a person's own "Verified fixed" comment still counts as a human resolution |
+| `--strip-local-paths` | replaces every absolute local path, such as a scratch checkout under `/Users/`, with `<local>/name` in every body |
 
 ## Azure DevOps
 
