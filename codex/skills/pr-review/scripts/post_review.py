@@ -984,8 +984,9 @@ def run(host, doc, args, base_dir=None, host_name=None, pr=None, state=None):
     threads_by_id, outside = reconcile(host, doc, by_marker, base_dir, footers, state["threads"])
     existing = by_marker.get(SUMMARY_ID)
     known = posted_ids(doc, host_name, pr).get(SUMMARY_ID)
-    if existing is None and known is not None:
-        # GitHub keeps the summary as a PR conversation comment, outside the review threads.
+    if existing is None and known is not None and host_name == "github":
+        # GitHub keeps the summary as a PR conversation comment, outside the review threads. On
+        # Azure DevOps a summary missing from the threads was deleted, so a new one is created.
         existing = {"id": known}
     state["summary"] = host.upsert_summary(summary_body(doc, threads_by_id, outside, summary_parts(args)), existing)
     vote = compute_vote(doc, by_marker, args.vote_reject)

@@ -547,6 +547,15 @@ class CitationGateTest(unittest.TestCase):
         self.assertIn('no excerpt_source', str(raised.exception))
         self.assertFalse(self.out.exists())
 
+    def test_the_flag_lets_an_older_review_post_an_unsourced_excerpt(self):
+        item = {'kind': 'unit_test', 'caption': 'c', 'method': 'm', 'excerpt': 'expected true'}
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(0, self.post(finding('M1', 'major', line=3, evidence=[item]),
+                                          extra=['--allow-unsourced-excerpts']))
+        self.assertIn('no excerpt_source', err.getvalue())
+        self.assertTrue(self.out.exists())
+
     def test_uncovered_figures_warn_but_still_post(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -688,6 +697,55 @@ class PosterFlagTest(unittest.TestCase):
         post_review.run(host, json.loads(path.read_text()), flags(no_footers=True), host_name='azure', pr=1)
         self.assertEqual(1, len(host.threads_store))
         self.assertEqual(['f.json'], [p.name for p in Path(self.tmp.name).iterdir()])
+
+    def post_live(self, host, extra=()):
+        """Run main() against a fake host, as a live run. Returns the findings.json it leaves behind."""
+        path = Path(self.tmp.name) / 'live.json'
+        path.write_text(json.dumps(self.doc))
+        host.pr = 7
+        build = post_review.build_host
+        post_review.build_host = lambda name, args, doc: (host, [])
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                post_review.main([str(path), '--host', 'azure', '--skip-citation-check', *extra])
+        finally:
+            post_review.build_host = build
+            self.left = json.loads(path.read_text())
+
+    def test_a_live_run_writes_its_thread_ids_back_to_findings_json(self):
+        self.post_live(StatefulHost(), ['--no-vote'])
+        self.assertEqual({'host': 'azure', 'pr': '7', 'threads': {'M1': 100, 'summary': 'S1'}}, self.left['posted'])
+        self.assertEqual(self.doc['findings'], self.left['findings'])
+
+    def test_a_live_run_that_fails_at_the_vote_still_writes_its_thread_ids_back(self):
+        host = StatefulHost()
+
+        def refuse(neutral):
+            raise post_review.HostError(403, 'vote refused')
+        host.vote = refuse
+        with self.assertRaises(SystemExit):
+            self.post_live(host)
+        self.assertEqual({'M1': 100, 'summary': 'S1'}, self.left['posted']['threads'])
+
+    def test_a_dry_run_leaves_findings_json_as_it_was(self):
+        self.post_live(StatefulHost(), ['--no-vote', '--dry-run'])
+        self.assertNotIn('posted', self.left)
+
+    def test_a_deleted_azure_summary_is_created_again(self):
+        seen = []
+
+        class Host(StatefulHost):
+            def upsert_summary(self, body, existing):
+                seen.append(existing)
+                return 'S2'
+        d = dict(self.doc, posted={'host': 'azure', 'pr': '1', 'threads': {'summary': 41}})
+        _, posted = post_review.run(Host(), d, flags(), host_name='azure', pr=1)
+        self.assertEqual([None], seen)
+        self.assertEqual('S2', posted['summary'])
+        # GitHub keeps its summary outside the review threads, so there the recorded ID is the way to find it.
+        d['posted']['host'] = 'github'
+        post_review.run(Host(), d, flags(), host_name='github', pr=1)
+        self.assertEqual({'id': 41}, seen[1])
 
     def test_a_home_folder_alone_becomes_local(self):
         self.assertEqual('in <local> and <local>', post_review.strip_local_paths('in /Users/mark.hine and /home/bob/'))

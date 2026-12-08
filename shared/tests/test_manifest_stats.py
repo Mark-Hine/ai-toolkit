@@ -151,6 +151,22 @@ class ManifestStatsTests(unittest.TestCase):
             manifest_stats.stats(str(self.repo), '--output=x', self.head)
         self.assertFalse((self.repo / 'x').exists())
 
+    def test_a_base_that_is_not_an_ancestor_of_the_head_is_refused(self):
+        self.git('checkout', '-q', '-b', 'hotfix', self.base)
+        self.write('only-on-hotfix.kt', 'h\n')
+        self.commit('hotfix')
+        with self.assertRaisesRegex(manifest_stats.GitError, 'is not an ancestor'):
+            manifest_stats.stats(str(self.repo), 'hotfix', self.head)
+        with self.assertRaisesRegex(manifest_stats.GitError, 'is not an ancestor'):
+            manifest_stats.stats(str(self.repo), self.head, self.base)
+
+    def test_the_second_shortstat_ignores_whitespace(self):
+        self.write('b.kt', 'b2   \n')
+        self.commit('ABC-14 trailing spaces only')
+        s = manifest_stats.stats(str(self.repo), self.head, self.git('rev-parse', 'HEAD'), 'ABC')
+        self.assertIn('1 file changed', s['shortstat'])
+        self.assertEqual('', s['shortstat_ignore_space'])
+
     def test_json_and_a_bad_range(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):

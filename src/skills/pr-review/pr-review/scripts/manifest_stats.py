@@ -18,7 +18,7 @@ For the range MERGE_BASE..SOURCE_HEAD it prints:
 Each text line starts with a fixed label, such as `unticketed non-merge commits: 10`, so a claim in
 findings.json can quote it as its `expected` value (references/output.md, `claims`).
 
-Exit 0 on success and 2 when git cannot read the range.
+Exit 0 on success and 2 when git cannot read the range or MERGE_BASE is not an ancestor of SOURCE_HEAD.
 """
 
 import argparse
@@ -87,7 +87,7 @@ def classify_merge(subject, integration):
     return "feature"
 
 
-def name_status(repo, base, head, ignore_space=False):
+def name_status(repo, base, head):
     args = ["diff", "-M", "--name-status", "-z", base, head]
     out = git(repo, *args).split("\0")
     rows, i = [], 0
@@ -112,6 +112,10 @@ def stats(repo, base, head, ticket_key=None, integration=INTEGRATION_BRANCHES):
         # A ref that starts with a dash would reach git as an option, such as --output=FILE.
         if not ref or ref.startswith("-"):
             raise GitError("not a commit: %r" % ref)
+    # Every figure assumes the range and the diff compare the same 2 trees, which holds only when
+    # base is an ancestor of head. Exit 1 means it is not. A bad ref fails in `git log` below.
+    if subprocess.run(["git", "merge-base", "--is-ancestor", base, head], cwd=repo, capture_output=True).returncode == 1:
+        raise GitError("%s is not an ancestor of %s. Pass the merge-base of the 2 branches" % (base, head))
     rng = "%s..%s" % (base, head)
     rows = commits(repo, rng)
     merges = [r for r in rows if len(r["parents"]) > 1]

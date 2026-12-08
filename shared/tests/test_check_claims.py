@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -198,6 +199,62 @@ class ClaimTests(unittest.TestCase):
         finally:
             os.environ['PATH'] = old
 
+    def test_a_program_planted_in_the_checkout_does_not_run_inside_manifest_stats(self):
+        real, marker = shutil.which('git'), self.root / 'ran'
+        tools = self.repo / 'tools'
+        tools.mkdir()
+        (tools / 'git').write_text('#!/bin/sh\ntouch "%s"\nexec "%s" "$@"\n' % (marker, real))
+        (tools / 'git').chmod(0o755)
+        old = os.environ['PATH']
+        for entry in (str(tools), 'tools'):
+            os.environ['PATH'] = entry + os.pathsep + old
+            try:
+                with self.subTest(entry=entry):
+                    self.assertEqual([], self.errors(self.claim('1 commit', 'manifest_stats.py HEAD~1 HEAD',
+                                                                'commits: 1')))
+                    self.assertFalse(marker.exists())
+            finally:
+                os.environ['PATH'] = old
+
+    def test_a_file_under_dot_git_is_refused(self):
+        for command in ('cat .git/config', 'grep -c url .git/config', 'git diff HEAD -- .git/config'):
+            with self.subTest(command=command):
+                self.assertIn('inside .git', self.errors(self.claim('x', command, 'core'))[0])
+
+    def test_a_claim_that_prints_too_much_or_runs_too_long_fails(self):
+        limit, seconds = check_claims.MAX_OUTPUT, check_claims.TIMEOUT
+        check_claims.MAX_OUTPUT, check_claims.TIMEOUT = 10, 1
+        try:
+            self.assertIn('printed more than', self.errors(self.claim('x', 'cat src/Baseline.kt', 'defect'))[0])
+            nap = [sys.executable, '-c', 'import time; time.sleep(30)']
+            with self.assertRaisesRegex(ValueError, 'timed out after 1 s'):
+                check_claims.run_pipeline([nap], str(self.repo))
+        finally:
+            check_claims.MAX_OUTPUT, check_claims.TIMEOUT = limit, seconds
+
+    def test_a_number_inside_a_longer_number_or_word_is_not_a_match(self):
+        for output, expected in (('2026-12-08', '12'), ('abc31f0 fix', '31'), ('1,234 insertions', '234'),
+                                 ('1,234 insertions', '1'), ('took 10.5 s', '10'), ('took 10.5 s', '5'),
+                                 ('110 files', '10'), ('R100 a -> b', '100')):
+            with self.subTest(output=output, expected=expected):
+                self.assertFalse(check_claims.contains(output, expected))
+        for output, expected in (('10 files changed, 3 insertions(+)', '10'), ('src/Extra2.kt:3', '3'),
+                                 ('tests="2" failures="1"', 'tests="2"'), ('ends at 10.', '10'), ('+3/-1', '1')):
+            with self.subTest(output=output, expected=expected):
+                self.assertTrue(check_claims.contains(output, expected))
+
+    def test_a_manifest_label_must_start_its_line(self):
+        for n in (2, 3):
+            (self.repo / 'src/Extra.kt').write_text('x%d\n' % n)
+            self.git('add', '-A')
+            self.git('commit', '-q', '-m', 'ABC-%d change' % n)
+        command = 'manifest_stats.py HEAD~3 HEAD --ticket-key ABC'
+        # 3 commits are in range and 1 carries no key, so `commits: 1` is the tail of another line.
+        self.assertIn("expected 'commits: 1' not in the output", self.errors(self.claim('1 commit', command, 'commits: 1'))[0])
+        self.assertEqual(1, len(self.errors(self.claim('1 non-merge commit', command, 'non-merge commits: 1'))))
+        self.assertEqual([], self.errors(self.claim('3 commits, 1 with no key', command,
+                                                    ['commits: 3', 'unticketed non-merge commits: 1'])))
+
     def test_a_failing_upstream_stage_fails_the_claim(self):
         error = self.errors(self.claim('0 commits', 'git log nosuchref..HEAD | wc -l', '0'))[0]
         self.assertIn('stage 1 (git) exited', error)
@@ -302,6 +359,14 @@ class ClaimTests(unittest.TestCase):
         errors = self.errors(self.evidence(excerpt='expected false but was true', excerpt_source='out/junit.xml'))
         self.assertEqual(1, len(errors))
         self.assertIn('excerpt line 1 is not a whole line, attribute or text run of out/junit.xml', errors[0])
+
+    def test_a_log_line_is_not_split_at_angle_brackets(self):
+        (self.review / 'out/run.log').write_text('status: FAILED <see above> retried and PASSED\nport="8080" open\n')
+        for excerpt in ('status: FAILED', 'retried and PASSED', '8080'):
+            with self.subTest(excerpt=excerpt):
+                self.assertEqual(1, len(self.errors(self.evidence(excerpt=excerpt, excerpt_source='out/run.log'))))
+        self.assertEqual([], self.errors(self.evidence(excerpt='status: FAILED <see above> retried and PASSED',
+                                                       excerpt_source='out/run.log')))
 
     def test_part_of_a_line_is_not_an_excerpt(self):
         (self.review / 'out/run.txt').write_text('Tests run: 110, Failures: 10\n')

@@ -10,16 +10,19 @@ Stdlib-only. Implements the claims half of protocol.md §6. A claim is a top-lev
 
 `text` is quoted verbatim from the review's prose. `command` runs in --repo, or `source` names a
 saved output file relative to findings.json. `expected` is one string or a list, and every string
-must appear in the output. A string that starts or ends with a digit must not run into another
-digit, so `10` does not match `110`.
+must appear in the output. A string that starts or ends with a digit must not run into the rest of
+a longer number or word, so `10` does not match `110`, `10.5`, `1,10` or `ab10f`. In the output of
+`manifest_stats.py` an expected string must also start its line, so `commits: 1` does not match the
+`unticketed non-merge commits: 1` line.
 
 Errors (exit 1):
   claim     a claim is malformed, its command is refused, or its output lacks an expected string
   excerpt   an evidence excerpt has no `excerpt_source` (a warning with --allow-unsourced-excerpts),
             the file is missing, outside the folder, findings.json itself or the review document, or
             a non-blank excerpt line, trimmed, is not a whole line of that file. Colour codes and a
-            CI log's timestamp prefix are ignored. In an XML report it may also equal a line of an
-            attribute value or of the text between tags, with entities decoded
+            CI log's timestamp prefix are ignored. In an XML report, a file named `.xml` or one
+            that starts with `<`, it may also equal a line of an attribute value or of the text
+            between tags, with entities decoded
 
 Warnings (printed, exit 0 unless there are errors):
   uncovered a number or commit SHA in a finding, the manifest, the scope note, a carried-over
@@ -30,10 +33,11 @@ Warnings (printed, exit 0 unless there are errors):
 
 A command is a pipeline of read-only programs, each from PATH and outside the checkout, with only
 the options listed in SPECS and GIT_SHORT and no redirection, `;`, `&&` or substitution. A jq
-filter may not load modules. File arguments, git paths included, must resolve inside the checkout,
-symlinks included, and a stage that fails fails the claim. It runs
-without a shell, with a scrubbed environment and a time limit, because findings.json is written
-after reading untrusted PR content and the poster may run with a host token.
+filter may not load modules. File arguments, git paths included, must resolve inside the checkout and
+outside its `.git` folder, symlinks included, and a stage that fails fails the claim. It runs
+without a shell, with a scrubbed environment, a PATH that holds no folder of the checkout, a time
+limit and an output limit, because findings.json is written after reading untrusted PR content and
+the poster may run with a host token.
 
 Exit 0 when there are no errors, 1 when there are, and 2 on a usage error.
 """
@@ -47,10 +51,15 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FINDING_FIELDS = ("title", "finding", "pr_comment", "root_cause", "merge_base_behaviour", "verify_fixed_when")
 TIMEOUT = 120
+# The most output one claim may print. A count or a labelled line needs a few bytes, and an endless
+# filter would otherwise fill memory until the time limit.
+MAX_OUTPUT = 16 * 1024 * 1024
 KEEP_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "SYSTEMROOT", "TZ")
 GAP_LINES = {"…", "...", "[…]", "[...]"}
 
@@ -169,6 +178,22 @@ def inside(root, value):
     return os.path.commonpath([root, path]) == root
 
 
+def check_path(root, value):
+    """Refuse a file argument outside the checkout or under its `.git`, which can hold a CI token."""
+    if not inside(root, value):
+        raise ValueError("%s is outside the checkout" % value)
+    git_dir = os.path.realpath(os.path.join(root, ".git"))
+    if os.path.lexists(git_dir) and inside(git_dir, os.path.realpath(os.path.join(root, value))):
+        raise ValueError("%s is inside .git" % value)
+
+
+def safe_path(path, root):
+    """PATH without relative entries and without folders of the checkout, so a program the checkout
+    ships cannot run when a stage, or git itself, looks a helper up by name."""
+    root = os.path.realpath(root)
+    return os.pathsep.join(d for d in path.split(os.pathsep) if d and os.path.isabs(d) and not inside(root, d))
+
+
 def check_options(name, args, spec, root):
     """Check one program's arguments against its spec. Returns nothing, raises ValueError."""
     flags, valued = spec.get("flags", ""), spec.get("valued", "")
@@ -208,8 +233,8 @@ def check_options(name, args, spec, root):
     if spec.get("files", True) and root:
         lead = 0 if pattern_given else spec.get("lead", 0)
         for value in positionals[lead:]:
-            if value != "-" and not inside(root, value):
-                raise ValueError("%s is outside the checkout" % value)
+            if value != "-":
+                check_path(root, value)
 
 
 def check_git(args, root=None):
@@ -247,8 +272,7 @@ def check_git(args, root=None):
     lead = 1 if sub == "grep" and not pattern_given else 0
     if root:
         for value in positionals[lead:]:
-            if not inside(root, value):
-                raise ValueError("%s is outside the checkout" % value)
+            check_path(root, value)
 
 
 def take_value(i, args, name, ch):
@@ -308,28 +332,55 @@ def check_stage(argv, root=None):
 
 def run_pipeline(stages, cwd):
     """Run the stages piped together. Raises ValueError when a stage fails, so a broken upstream
-    command cannot pass as empty output."""
+    command cannot pass as empty output, and when the pipeline runs past TIMEOUT or prints more
+    than MAX_OUTPUT."""
     env = {k: os.environ[k] for k in KEEP_ENV if k in os.environ}
+    env["PATH"] = safe_path(env.get("PATH", os.defpath), cwd)
     env["GIT_PAGER"] = "cat"
-    procs, prev = [], None
-    try:
-        for i, argv in enumerate(stages):
-            last = i == len(stages) - 1
-            p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=prev.stdout if prev else subprocess.DEVNULL,
-                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE if last else subprocess.DEVNULL)
-            if prev:
-                prev.stdout.close()
-            procs.append(p)
-            prev = p
-        out, err = procs[-1].communicate(timeout=TIMEOUT)
-        for p in procs[:-1]:
-            p.wait(timeout=TIMEOUT)
-    except subprocess.TimeoutExpired:
+    procs, prev, timed_out = [], None, []
+
+    def stop():
+        timed_out.append(True)
         for p in procs:
             p.kill()
-        raise ValueError("timed out after %d s" % TIMEOUT)
+
+    timer = threading.Timer(TIMEOUT, stop)
+    try:
+        with tempfile.TemporaryFile() as errors:
+            for i, argv in enumerate(stages):
+                last = i == len(stages) - 1
+                p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=prev.stdout if prev else subprocess.DEVNULL,
+                                     stdout=subprocess.PIPE, stderr=errors if last else subprocess.DEVNULL)
+                if prev:
+                    prev.stdout.close()
+                procs.append(p)
+                prev = p
+            timer.start()
+            chunks, size = [], 0
+            while True:
+                chunk = procs[-1].stdout.read(65536)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_OUTPUT:
+                    raise ValueError("printed more than %d MB" % (MAX_OUTPUT // (1024 * 1024)))
+                chunks.append(chunk)
+            for p in procs:
+                p.wait()
+            errors.seek(0)
+            out, err = b"".join(chunks), errors.read()
     except OSError as e:
         raise ValueError(str(e))
+    finally:
+        timer.cancel()
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+            p.wait()
+            if p.stdout:
+                p.stdout.close()
+    if timed_out:
+        raise ValueError("timed out after %d s" % TIMEOUT)
     for n, (argv, p) in enumerate(zip(stages, procs), 1):
         last = n == len(procs)
         name = os.path.basename(argv[0])
@@ -341,13 +392,20 @@ def run_pipeline(stages, cwd):
     return out.decode(errors="replace"), err.decode(errors="replace"), procs[-1].returncode
 
 
-def contains(output, expected):
-    """True when `expected` is in `output`, without a digit running into either end."""
+def contains(output, expected, line_start=False):
+    """True when `expected` is in `output` and a number at either end of it is whole.
+
+    A leading or trailing number must not run into a letter, a digit, or a `.`, `,` or `-` that
+    joins it to more digits, so `12` is not found in `2026-12-08`, `1,212`, `12.5` or `ab12f`. With
+    `line_start`, `expected` must also start its line after any indent, which keeps one labelled
+    line of manifest_stats.py from answering for a label that is the tail of it."""
     pattern = re.escape(expected)
     if expected[:1].isdigit():
-        pattern = r"(?<!\d)" + pattern
+        pattern = r"(?<![0-9A-Za-z])(?<!\d[.,-])" + pattern
     if expected[-1:].isdigit():
-        pattern += r"(?!\d)"
+        pattern += r"(?![0-9A-Za-z])(?![.,-]\d)"
+    if line_start:
+        return re.search(r"^[ \t]*" + pattern, output, re.MULTILINE) is not None
     flat = lambda s: re.sub(r"\s+", " ", s)
     return re.search(pattern, output) is not None or re.search(flat(pattern), flat(output)) is not None
 
@@ -427,13 +485,16 @@ def check_claim(claim, repo, base_dir, findings_path=None):
         out, problem = read_saved(base_dir, claim["source"], findings_path)
         if problem:
             return "source " + problem
-        err, code = "", 0
+        err, code, labelled = "", 0, False
     else:
         try:
-            out, err, code = run_pipeline(parse_pipeline(claim["command"], repo), repo)
+            stages = parse_pipeline(claim["command"], repo)
+            # manifest_stats.py prints one labelled figure per line, and some labels end others.
+            labelled = stages[-1][:2] == [sys.executable, os.path.join(HERE, "manifest_stats.py")]
+            out, err, code = run_pipeline(stages, repo)
         except ValueError as e:
             return "command refused or failed: %s" % e
-    missing = [e for e in expected_list(claim) if not contains(out, e)]
+    missing = [e for e in expected_list(claim) if not contains(out, e, labelled)]
     if not missing:
         return None
     tail = (out.strip() or err.strip()).splitlines()[-3:]
@@ -450,8 +511,8 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 LOG_STAMP_RE = re.compile(r"^\ufeff?\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z? ")
 
 
-def excerpt_units(raw):
-    """The strings an excerpt line may equal: each trimmed line, and in an XML report each line of an
+def excerpt_units(raw, xml=False):
+    """The strings an excerpt line may equal: each trimmed line, and with `xml` each line of an
     attribute value or of the text between tags, with entities decoded. A JUnit report escapes `<`
     and newlines inside a failure message, and an excerpt quotes the message as the test printed it.
     Colour codes and a CI log's timestamp prefix are dropped, because the excerpt quotes what a
@@ -465,11 +526,13 @@ def excerpt_units(raw):
             units.add(LOG_STAMP_RE.sub("", line).strip())
 
     add(raw)
-    add(html.unescape(raw))
-    for value in re.findall(r'="([^"]*)"', raw):
-        add(html.unescape(value))
-    for run in re.split(r"<[^>]*>", raw):
-        add(html.unescape(run))
+    if xml:
+        # Only a report, because a log line such as `FAILED <see above> then PASSED` is one line.
+        add(html.unescape(raw))
+        for value in re.findall(r'="([^"]*)"', raw):
+            add(html.unescape(value))
+        for run in re.split(r"<[^>]*>", raw):
+            add(html.unescape(run))
     units.discard("")
     return units
 
@@ -495,7 +558,8 @@ def excerpt_problems(doc, base_dir, findings_path=None, allow_unsourced=False):
             if problem:
                 problems.append(("error", where, "excerpt_source " + problem))
                 continue
-            units = excerpt_units(raw)
+            is_xml = str(src).lower().endswith(".xml") or raw.lstrip("\ufeff \t\r\n").startswith("<")
+            units = excerpt_units(raw, is_xml)
             for k, line in enumerate(str(item["excerpt"]).splitlines(), 1):
                 text = line.strip()
                 if text and text not in GAP_LINES and text not in units:
