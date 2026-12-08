@@ -117,7 +117,12 @@ Then:
 
 ## Phase 1: Promotion manifest verification *(promotion mode only)*
 
-Verify, in order (template.md for the output shape):
+Start with `python3 scripts/manifest_stats.py MERGE_BASE SOURCE_HEAD --ticket-key KEY > <scratchpad>/manifest-stats.txt`
+and read the whole file. It prints the commit count, the shortstat with and without `-w`, the
+merges split three ways, the ticket keys with the body-only ones, the unticketed commits and the
+renames grouped by similarity. Every figure in the manifest notes and the scope block comes from
+that output, and each one gets a claim (Phase 3). Then verify, in order (template.md for the output
+shape):
 
 - `MERGE_BASE == TARGET_HEAD`: the source strictly contains the target, so nothing on the target
   is lost and the PR diff is exactly what lands. Divergence here is itself a headline finding.
@@ -216,9 +221,22 @@ and discovery order. IDs stay stable forever after (protocol.md §10).
 **Numbers come from commands** (protocol.md §6). Read every cited line number from numbered
 output (`grep -n`, `cat -n` or a file read that shows line numbers), never by counting lines in an
 unnumbered slice. A bare `:N` refers to the last file named before it, so name the file again when
-the line belongs to a different one. Every count in any finding, nits included, comes from a
+the line belongs to a different one. `check_citations.py` rejects a bare `:N` in a sentence that
+names more than one file. Every count in any finding, nits included, comes from a
 command whose full output you read, such as `git show --name-status` with added and modified files
 counted separately.
+
+**Every figure gets a claim** (references/output.md, `claims`). As you write a count, a commit
+SHA or a description of what a commit changed, add a claim that quotes the sentence fragment, the
+command that produced it and the output line it rests on. For a manifest figure the command is
+`manifest_stats.py` and the expected value is its labelled line, such as `unticketed non-merge
+commits: 10`. Pick the narrowest line: 14 archived files at R100 show on the `renames by
+destination` line, while the overall R100 count also holds unrelated renames. For what a commit
+changed, run `git show --format= SHA -- path`, so the commit message cannot supply the expected
+value. A count of records is not a count of lines: `grep -c` misses records built inside a
+loop such as `listOf(...).forEach { defect(...) }`, so count the records the loop expands or diff
+the records themselves. Run `python3 scripts/check_claims.py findings.json --repo <checkout>` as
+you go.
 
 ## Phase 3a: Evidence *(optional)*
 
@@ -269,7 +287,11 @@ Check before delivering:
   citation or confirm it. The poster runs the same check and posts nothing while it reports an error.
 - `scope.checked` lists each build, test run and spec check that ran at `SOURCE_HEAD` with its
   result, and `scope.not_checked` lists what could not run. The summary shows both as "Checked at".
-- Every `excerpt` is copied verbatim from a saved output file (references/output.md).
+- `python3 scripts/check_claims.py findings.json --repo <checkout of SOURCE_HEAD>` passes: every
+  claim's command still prints its expected value, and every non-blank `excerpt` line is a whole
+  line of its `excerpt_source` file. Clear each `uncovered` warning with a claim or by rewriting the
+  sentence, and recheck each `lines` warning for records hidden in loops. The poster runs the same
+  check and posts nothing while it reports an error.
 - **Good in this delta** section present. Credit is what keeps the harsh register credible.
 - Every `evidence` item's file exists at its `path`, its caption names its method, and the scratch
   evidence worktree and any installed test build are gone (references/evidence.md).

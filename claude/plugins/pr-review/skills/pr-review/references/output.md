@@ -75,6 +75,18 @@ the artifact staging directory.
       ]
     }
   ],
+  "claims": [
+    {
+      "text": "10 of the 31 non-merge commits carry no key",
+      "command": "manifest_stats.py 13da212b 8e3be28a --ticket-key ABC",
+      "expected": ["non-merge commits: 31", "unticketed non-merge commits: 10"]
+    },
+    {
+      "text": "2 tests ran",
+      "source": "pr-review-evidence/78455-junit.xml",
+      "expected": "tests=\"2\""
+    }
+  ],
   "genuinely_good": ["<verified improvement, one line each>"],
   "register_crossref": [
     {"register_id": "SEC-02", "verdict": "unchanged", "evidence": "file:line or finding ID"}
@@ -101,6 +113,9 @@ Top level:
 | `manifest` | promotion mode only. Omit in feature mode |
 | `register_crossref` | only when a register exists. Omit otherwise |
 | `genuinely_good` | verified improvements, one line each. Posted in the PR summary under "Good in this delta" |
+| `carried_over` | optional list of majors an earlier PR's review left open, each `{id, thread, status, title, evidence}` under the earlier review's ID and thread number, with `evidence` at this head. Posted as the summary's "Carried over from earlier PRs" table, and its `evidence` citations are checked like a finding's |
+| `posted` | written by the poster after a live run, and after a run that failed partway: `{host, pr, threads}`, where `threads` maps each finding ID and `summary` to the thread or comment it posted. Leave it in place, because a re-run uses it to find its threads |
+| `claims` | the command behind every count, commit SHA and description of a commit's change in the prose (protocol.md §6). See "Per claim" below. `scripts/check_claims.py` re-runs them, and the poster posts nothing while one fails |
 
 Per finding:
 
@@ -131,10 +146,20 @@ Per evidence item:
 | `method` | how it was made and what was stubbed, such as "Real screen and view model on an API 36 emulator, repository mocked". Never call a harness or a render a live reproduction |
 | `sha` | the commit the evidence was built from: `scope.source_head`, or the new head in a re-review |
 | `device` | the emulator, simulator, browser or JVM it ran on, or `null` for a unit test or transcript |
+| `excerpt_source` | required with `excerpt`: the saved output file the excerpt was copied from, relative to the directory that holds `findings.json`, such as `pr-review-evidence/78455-m1-junit.xml`. The file must sit inside that directory, symlinks included, and must not be `findings.json` itself or the review document (`pr-review-*.md`). Every non-blank excerpt line, trimmed, must equal a whole trimmed line of this file. Colour codes and a CI log's timestamp prefix are ignored. In an XML report it may instead equal a line of an attribute value or of the text between 2 tags, with entities decoded, because a JUnit report escapes the failure message and its line breaks. A line of only `…` marks a gap. Redact the saved file first when the excerpt needs redacting. The poster's `--allow-unsourced-excerpts` turns a missing `excerpt_source` into a warning, for a review written before the field existed |
 | `excerpt` | optional text of at most 20 lines: the failing assertion, or a redacted request and response, copied verbatim from a saved output file such as the JUnit XML or a log. Trim only whole lines and mark each gap with `…`. Never paraphrase or summarise inside an excerpt, because it renders as a code block and reads as raw output. When a tool cuts the output off, save the full output to a file and read that file before writing the excerpt or any count taken from it |
 | `url` | optional link to a copy already hosted elsewhere, such as a Confluence attachment. The poster embeds it in place of uploading `path`, and on GitHub it is the only way an image shows inline |
 
-The field is additive, so the schema stays `pr-review/v1`. A file without `evidence` is valid, and
+Per claim:
+
+| Field | Values / notes |
+|---|---|
+| `text` | the fragment of the prose the claim backs, quoted verbatim from a finding field, a manifest note, `scope.churn_note`, a `carried_over` row's `evidence` or a `genuinely_good` line. A number or SHA in the prose counts as covered only when it sits inside a claim's `text` and the claim's expected output holds it |
+| `command` | a pipeline of read-only programs, run in the reviewed checkout: `git` (read-only subcommands), `grep`, `wc`, `sort`, `uniq`, `head`, `tail`, `cut`, `tr`, `cat`, `jq` and this skill's `manifest_stats.py`. Name each program, never a path to one, and it must resolve on `PATH` outside the checkout. Each takes only the options `SPECS`, `GIT_SHORT` and `GIT_LONG` in `check_claims.py` list, written out in full, so an abbreviated long option or a combined short flag that hides a refused one is refused. A `jq` filter may not load modules. File arguments, git paths included, must resolve inside the checkout, symlinks included. No redirection, `;`, `&&` or substitution. A stage that fails fails the claim, except `grep` or `git grep` finding no match. It runs without a shell, with a scrubbed environment and a 120-second limit |
+| `source` | in place of `command`: a saved output file, relative to `findings.json` and inside its directory, for output too slow to re-run, such as a Gradle test report. Never `findings.json` itself |
+| `expected` | one string or a list of strings, each of which must appear in the output. A string that starts or ends with a digit must not run into another digit, so `10` does not match `110` |
+
+The `evidence` and `claims` fields are additive, so the schema stays `pr-review/v1`. A file without `evidence` is valid, and
 an older poster ignores the field and posts the thread without the image.
 
 ## Rules

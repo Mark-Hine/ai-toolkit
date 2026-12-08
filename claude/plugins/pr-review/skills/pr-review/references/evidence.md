@@ -35,7 +35,7 @@ Try the cheapest rung that can show the defect, and stop at the first rung that 
 
 | Rung | `kind` | What it is | Typical cost |
 |---|---|---|---|
-| 1 | `unit_test` | A failing unit test on the pinned SHA that asserts the wrong state, such as "Continue is enabled for this address". The excerpt is the assertion failure, copied verbatim from the saved test output (output.md) | minutes |
+| 1 | `unit_test` | A failing unit test on the pinned SHA that asserts the wrong state, such as "Continue is enabled for this address". The excerpt is the assertion failure, copied verbatim from the saved test output, which `excerpt_source` names (output.md) | minutes |
 | 2 | `render` | The real screen built from the real view model or state on the JVM or host, drawn to an image | 10 to 20 minutes |
 | 3 | `device_harness` | The real screen and the real view model on an emulator or simulator, with only the data layer stubbed, driven by UI test APIs | 20 to 40 minutes |
 | 4 | `device_live` | The real app on an emulator or simulator, driven through a real journey | often impractical, see below |

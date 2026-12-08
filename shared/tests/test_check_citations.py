@@ -77,6 +77,46 @@ class CitationTests(unittest.TestCase):
     def test_symptom_sites_are_checked(self):
         self.assertEqual(self.verdicts({'symptom_sites': ['Core/src/View.kt:9']}), [('error', 'range:')])
 
+    def test_bare_line_in_a_sentence_naming_two_files_is_an_error(self):
+        # PR 79796 bound a bare `:242` to the wrong file this way.
+        self.assertEqual(self.verdicts({'finding': 'The gate in `View.kt:2` and `Store.kt:6`, starting at `:3`.'}),
+                         [('error', 'bare:')])
+        self.assertEqual(self.verdicts({'finding': 'Both View.kt and `Store.kt` matter, see `:6`.'}),
+                         [('error', 'bare:')])
+
+    def test_bare_line_after_one_named_file_still_binds_to_it(self):
+        self.assertEqual(self.verdicts({'finding': '`Store.kt` is unchanged. The getter at `:6` still returns false.'}),
+                         [])
+
+    def test_cited_line_holding_none_of_the_sentences_identifiers_warns(self):
+        self.assertEqual(self.verdicts({'finding': '`total` is shown at `View.kt:1`.'}), [('warn', 'lines:')])
+        # The identifier sits on another file's cited line, so this line needs none.
+        self.assertEqual(self.verdicts({'finding': '`total` (`View.kt:2`) and the class at `Store.kt:1`.'}), [])
+
+    def test_a_repeat_citation_of_the_same_file_keeps_the_identifier(self):
+        self.assertEqual(self.verdicts({'finding': '`total` at `View.kt:2` and again at `View.kt:1`.'}),
+                         [('warn', 'lines:')])
+
+    def test_prose_that_looks_like_a_file_name_is_not_a_file(self):
+        self.assertEqual(self.verdicts({'finding': 'Next.js and `Store.kt` both matter, see `:6`.'}), [])
+
+    def test_a_wrapped_line_does_not_end_a_sentence(self):
+        self.assertEqual(self.verdicts({'finding': 'The screen is `View.kt` and\n`Store.kt` has the getter at `:6`.'}),
+                         [('error', 'bare:')])
+        # A blank line or a new list item does end one.
+        for text in ('The screen is `View.kt`.\n\n`Store.kt` has the getter at `:6`',
+                     '- The screen is `View.kt`\n- `Store.kt` has the getter at `:6`'):
+            with self.subTest(text=text):
+                self.assertEqual(self.verdicts({'finding': text}), [])
+
+    def test_an_identifier_after_its_citation_binds_to_it(self):
+        self.assertEqual(self.verdicts({'finding': '`View.kt:2` shows `total` and `Store.kt:6` holds `isReleaseEnabled`.'}),
+                         [])
+
+    def test_carried_over_rows_are_checked(self):
+        doc = {'findings': [], 'carried_over': [{'id': '79310-M1', 'evidence': '`Store.kt` is unchanged. `:40` still.'}]}
+        self.assertEqual([('error', '79310-M1')], [(lv, fid) for lv, fid, _, _ in check_citations.check(doc, self.tree)])
+
     def test_main_exit_codes(self):
         good = self.repo / 'good.json'
         good.write_text(json.dumps({'findings': [{'id': 'N1', 'file': 'Core/src/View.kt', 'line': 2}]}))

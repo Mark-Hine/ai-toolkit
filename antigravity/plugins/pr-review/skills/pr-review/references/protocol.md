@@ -102,8 +102,26 @@ found each in minutes: ticket keys counted from commit subjects when two lived o
 commit's body, a merge count that silently left out the release merges, a file count that folded a
 modified file in with added ones, a line range counted off an unnumbered slice, and a test excerpt
 paraphrased from output the tool had cut off. None changed a verdict, but each was cheap to
-rebut and cost credibility on the findings that were right. `scripts/check_citations.py` checks
-the citations mechanically before delivery.
+rebut and cost credibility on the findings that were right. A later promotion review repeated the
+pattern: a commit described by the wrong change, 11 unticketed commits where there were 10, 15 files
+"archived unchanged" where 14 were R100 and one was R099, 36 and 5 baseline entries where a loop
+hid 38 and 6, and a bare `:242` in a sentence that named 2 files.
+
+The tooling makes the rule mechanical, and the poster refuses to post while any of it reports an
+error:
+
+- `scripts/manifest_stats.py MERGE_BASE SOURCE_HEAD --ticket-key KEY` prints every figure a
+  promotion manifest asserts, under fixed labels.
+- Every count, commit SHA and description of a commit's change in the prose carries a claim in
+  findings.json: the quoted text, the command and the output it expects (references/output.md).
+  `scripts/check_claims.py` re-runs each command and fails a claim whose output lacks its expected
+  value. It warns about a number or SHA that no claim covers, and about a claim that counts lines
+  where the records may sit in a loop.
+- Every evidence excerpt names its saved output in `excerpt_source`, and `check_claims.py` fails a
+  non-blank excerpt line that is not a whole line of that file.
+- `scripts/check_citations.py` checks each cited file and line at the pinned SHA. It fails a bare
+  `:N` in a sentence that names more than one file, and warns when a cited line holds none of the
+  identifiers the sentence quotes.
 
 ## 7. Churn honesty
 
