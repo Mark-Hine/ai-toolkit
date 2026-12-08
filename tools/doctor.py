@@ -23,7 +23,7 @@ from collections import Counter
 from pathlib import Path
 
 # Bump when a metric changes meaning, so a run can tell that an older data file is not comparable.
-SCHEMA = 2
+SCHEMA = 3
 EVAL_SLUG = re.compile(r'trigger-eval|eval-project|evalproj|-tmp-smoke', re.I)
 # The desktop app's task-list, wrap-up and session tools. They are not work, so no rate counts them.
 PLUMBING = re.compile(r'^mcp__ccd_')
@@ -35,6 +35,19 @@ GRADLE_TEST = re.compile(r'gradlew\b[^|;&]*?(?<![\w-])(?::[\w:-]+:)?(test\w*|con
 FENCE = re.compile(r'```.*?```', re.S)
 INLINE_CODE = re.compile(r'`[^`\n]*`')
 OFFER = re.compile(r'(want me to|would you like|let me know if|shall i|should i)[^.?!\n]*\?\s*$', re.I)
+DASH = '\N{EN DASH}\N{EM DASH}'
+DASHES = re.compile(f'[{DASH}]')
+FIELD_SEP = '|\N{MIDDLE DOT}'
+QUOTE_OPEN, QUOTE_CLOSE = '\N{LEFT DOUBLE QUOTATION MARK}', '\N{RIGHT DOUBLE QUOTATION MARK}'
+# Wording a reply repeats from somewhere else, or a dash that stands for an empty value. The style
+# rules let copied wording keep its punctuation, so a mark in one of these is not the model's own.
+# Only a clear sign of copying counts, because a mark wrongly left out hides a breach of the rules.
+COPIED = re.compile(
+    r'(?<!\w)"[^"\n]*"'                                                # a quotation
+    + f'|{QUOTE_OPEN}[^{QUOTE_CLOSE}\n]*{QUOTE_CLOSE}'
+    + r'|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\('                          # the text of a link
+    + rf'|[{FIELD_SEP}:]\**[ \t]*[{DASH}][ \t]*(?=$|[{FIELD_SEP}])',   # a dash that is a whole field
+    re.M)
 SECRET = re.compile(r'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_.-]{10,}|(?i:bearer)\s+[A-Za-z0-9._~+/=-]{20,}'
                     r'|ATATT[A-Za-z0-9_=-]{20,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b')
 # A connector's attachment tool can hand back an upload command that carries a short-lived token.
@@ -115,11 +128,15 @@ def prose(text):
 
 
 def reply_facts(text):
+    """Count one reply's words and punctuation. `dashes` and `semicolons` are the model's own."""
     body = prose(text)
+    own = COPIED.sub(' ', body)
+    dashes, semicolons = len(DASHES.findall(own)), own.count(';')
     return {
         'words': len(body.split()),
-        'dashes': len(re.findall(r'[\u2013\u2014]', body)),
-        'semicolons': body.count(';'),
+        'dashes': dashes,
+        'semicolons': semicolons,
+        'copied_marks': len(DASHES.findall(body)) + body.count(';') - dashes - semicolons,
         'bold': 1 if re.search(r'\*\*[^*\n]+\*\*', body) else 0,
         'offer': 1 if OFFER.search(text.strip()) else 0,
     }
@@ -294,6 +311,7 @@ def reply_stats(replies):
         'p90_words': percentile([r['words'] for r in replies], 0.9),
         'dashes_per_1000_words': round(1000 * sum(r['dashes'] for r in replies) / words, 2),
         'semicolons_per_1000_words': round(1000 * sum(r['semicolons'] for r in replies) / words, 2),
+        'copied_marks_per_1000_words': round(1000 * sum(r['copied_marks'] for r in replies) / words, 2),
         'share_with_bold': round(sum(r['bold'] for r in replies) / count, 4),
         'share_ending_in_offer': round(sum(r['offer'] for r in replies) / count, 4),
     }

@@ -47,8 +47,8 @@ Metrics that one session dominates, with the rate with and without it:
 
 ## Style by model
 
-| Model | Replies | Median words | Dashes and semicolons per 1,000 words | Share ending in an offer |
-|---|---|---|---|---|
+| Model | Replies | Median words | Dashes and semicolons per 1,000 words | Copied marks per 1,000 words | Share ending in an offer |
+|---|---|---|---|---|---|
 
 ## Judged sessions
 

@@ -86,6 +86,49 @@ class ReplyFactsTest(unittest.TestCase):
         facts = doctor.reply_facts('It works \u2014 **mostly**. Want me to fix the rest?')
         self.assertEqual((facts['dashes'], facts['bold'], facts['offer']), (1, 1, 1))
 
+    def test_leaves_copied_wording_out_of_the_own_marks(self):
+        copied = [
+            'The page is "Setup \N{EM DASH} getting started".',
+            'It says \N{LEFT DOUBLE QUOTATION MARK}Done; closed\N{RIGHT DOUBLE QUOTATION MARK}.',
+            'Open [Setup \N{EN DASH} [Android] build](https://example.com/page) first.',
+            '| Row 3 | \N{EM DASH} | HIGH |',
+            'Row 3 \N{MIDDLE DOT} \N{EM DASH} \N{MIDDLE DOT} HIGH',
+            '**Finding:** \N{EM DASH}',
+        ]
+        for text in copied:
+            with self.subTest(text=text):
+                facts = doctor.reply_facts(text)
+                self.assertEqual((facts['dashes'], facts['semicolons'], facts['copied_marks']), (0, 0, 1))
+
+    def test_keeps_the_dashes_and_semicolons_the_model_chose(self):
+        own = [
+            ('It works \N{EM DASH} mostly.', (1, 0)),
+            ('Findings Q4\N{EN DASH}Q9 hold.', (1, 0)),
+            ('Note: \N{EM DASH} this one is odd.', (1, 0)),
+            ('I read the code; I did not run it.', (0, 1)),
+            ('- the new wording;\n- the new row;', (0, 2)),
+            ('I fixed ABC-123 \N{EM DASH} the null check was missing.', (1, 0)),
+            ('**M1** \N{EM DASH} the cache is stale.', (1, 0)),
+        ]
+        for text, expected in own:
+            with self.subTest(text=text):
+                facts = doctor.reply_facts(text)
+                self.assertEqual((facts['dashes'], facts['semicolons'], facts['copied_marks']), (*expected, 0))
+
+    def test_a_stray_quote_mark_does_not_hide_a_dash(self):
+        stray = [
+            'The 6" board \N{EM DASH} I measured it. Then "Done" appears.',
+            'He said "wait.\nIt works \N{EM DASH} mostly, then "go".',
+        ]
+        for text in stray:
+            with self.subTest(text=text):
+                self.assertEqual(doctor.reply_facts(text)['dashes'], 1)
+
+    def test_a_title_outside_quotes_and_links_counts_as_own(self):
+        # Nothing marks this title as copied, and leaving it out would also hide a label the model wrote.
+        facts = doctor.reply_facts('### ABC-12 \N{EM DASH} Fix the login screen')
+        self.assertEqual((facts['dashes'], facts['copied_marks']), (1, 0))
+
 
 class ClassifyErrorTest(unittest.TestCase):
     def test_names_the_common_failure_classes(self):
@@ -191,10 +234,15 @@ class CollectTest(unittest.TestCase):
             events += [prompt(f'question {index}'), say('Yes \u2014 it does.', model='model-a')]
         for index in range(10):
             events += [prompt(f'again {index}'), say('Yes, it does.', model='model-b')]
+        for index in range(10):
+            events += [prompt(f'title {index}'), say('The page is "Setup \N{EM DASH} start".', model='model-c')]
         self.write('-work-app/s4.jsonl', events)
         by_model = doctor.collect(self.home, days=14)['replies_by_model']
         self.assertGreater(by_model['model-a']['dashes_per_1000_words'], 0)
         self.assertEqual(by_model['model-b']['dashes_per_1000_words'], 0)
+        self.assertEqual(by_model['model-c']['dashes_per_1000_words'], 0)
+        self.assertGreater(by_model['model-c']['copied_marks_per_1000_words'], 0)
+        self.assertEqual(by_model['model-a']['copied_marks_per_1000_words'], 0)
         self.assertEqual(by_model['model-a']['count'], 10)
 
     def test_counts_skills_from_the_tool_and_from_slash_commands(self):
