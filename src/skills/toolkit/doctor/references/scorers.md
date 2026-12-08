@@ -46,6 +46,8 @@ Score each metric 10, 7, 4 or 1 by the band it falls in, then average the metric
 
 When `replies_by_model` lists 2 or more models, give the 3 verbosity and style metrics for each model beside the combined figure. A change in the model mix can move the combined figure with no change in any rule.
 
+The dash and semicolon rates count only the marks the model chose. The collector leaves out a mark inside double quotation marks or the text of a link, and a dash that is the whole value of a field or table cell. It reports those as `copied_marks_per_1000_words`, which is not scored. The style rules let copied wording keep its punctuation, so a fortnight of quoted titles or template text would otherwise read as a breach. A copied title with no quotation marks or link around it still counts as the model's own, because nothing tells it apart from a label the model wrote. Read the replies before acting on a small rise.
+
 The collector also reports `share_with_bold` and `shell_file_write`. Neither is scored. The style rules allow bold for labels, and the shell-write pattern also matches a script passed to an interpreter, so each one overstates a breach.
 
 ## Regression checks
