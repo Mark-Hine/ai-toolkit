@@ -25,7 +25,8 @@ CI posting is in [`ci.md`](ci.md). Every route posts the same content, because e
   merge)". The body carries the PR comment, a **Why** line from `root_cause`, an **Also at** line
   from `symptom_sites` and the **Verified fixed when** criterion. A finding with `evidence` adds
   an **Evidence** line per item with its caption and method, and the image itself where the host
-  allows it (see "Evidence images" below).
+  allows it (see "Evidence images" below). A finding whose file the PR doesn't change anchors
+  elsewhere or moves to the summary (see "Findings outside the diff" below).
 - **One summary comment** with:
   - the verdict and the scope statement (protocol.md §2);
   - a "Checked at" line with the builds, test runs and spec checks from `scope.checked`;
@@ -51,7 +52,8 @@ CI posting is in [`ci.md`](ci.md). Every route posts the same content, because e
 1. Confirm the PR head hasn't moved. `git ls-remote origin <source branch>` must print
    `scope.source_head`. If it moved, re-review first (Phase R).
 2. Run the poster with `--dry-run --no-vote` and show the user the bodies. With a token present,
-   the dry run reads the live threads, so it also shows what a re-run would update.
+   the dry run reads the live threads, so it also shows what a re-run would update. It prints an
+   `ANCHOR` line for each thread it would create, so show those too.
 3. Post only after the user confirms.
 
 The poster picks the host from `--host`, then `scope.host` in findings.json, then the CI
@@ -85,6 +87,34 @@ The service rejects iteration 0 and attaches the thread to the latest iteration 
 vote through MCP. `--emit-threads` doesn't read the PR, so on a PR that already carries pr-review
 threads use route A or B, which update those threads in place.
 
+`--emit-threads` also can't read which files the PR changes. Get them from the MCP server's
+pull-request `get` with `includeChangedFiles`, save the `changedFilesSummary` JSON to a file and
+pass it as `--changed-files <file>`. Repeat the flag for each page when `nextSkip` is above 0.
+Without the flag the poster runs `git diff --name-only <merge_base> <source_head>` in the checkout.
+
+## Findings outside the diff
+
+Azure DevOps accepts a thread on a file the PR doesn't change, then shows it as "This file no
+longer exists in the latest pull request changes". So before it creates any thread, the poster
+reads the files the PR changes. Routes A and B read
+`GET .../pullRequests/{id}/iterations/{latest}/changes?$compareTo=0`, which compares the latest
+iteration with the common commit and pages through `nextSkip`. A deleted file, or the old path of
+a rename, has nothing on the right-hand side to anchor on, so it doesn't count as changed. Then,
+for each thread it creates:
+
+| Finding's `file` | Where the thread goes |
+|---|---|
+| changed by the PR | at the finding's own `file:line` |
+| not changed, and a `symptom_sites` entry is | at the first such symptom site. The body opens its extra lines with "**Root cause at** `file:line`, outside this diff." |
+| not changed, and no symptom site is | no thread. The summary lists it under "Outside the diff", and its index row says so |
+
+The poster prints the decision as an `ANCHOR` line per thread in every run, after a
+`Changed files: <n> from <source>` line. The source is the PR's iteration changes, then
+`--changed-files`, then `git diff` in the checkout. A dry run without a token and an
+`--emit-threads` run use the last two. When none of them answers, the poster warns on stderr and
+anchors every thread at its causal site as before. The decision applies only when a thread is
+created. A thread that already exists keeps its anchor.
+
 ## GitHub
 
 | Route | When | How |
@@ -93,7 +123,9 @@ threads use route A or B, which update those threads in place.
 | E. GitHub MCP server | An MCP server with pull-request review tools is connected | Post from `--emit-threads` as in route C. Anchor each comment at the head commit on the right side |
 
 GitHub anchors a review comment only on a line inside the diff. The poster moves a finding it can't
-anchor into the summary under "Outside the diff", and route E should do the same. GitHub refuses an
+anchor into the summary under "Outside the diff", and route E should do the same. For route E,
+`--emit-threads` applies the changed-file decision above, from `--changed-files` or `git diff`, but
+a line outside a diff hunk in a changed file still needs moving by hand. GitHub refuses an
 approval or a change request on the author's own pull request, and the poster then leaves a comment
 review instead.
 

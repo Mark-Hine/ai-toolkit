@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -255,6 +256,159 @@ class AzureAdapterTest(unittest.TestCase):
         ado, _ = self.make([{'authenticatedUser': {'id': 'me'}}, {}])
         ado.vote('waiting_for_author')
         self.assertEqual({'vote': -5, 'id': 'me'}, ado.http.calls[1][2])
+
+
+class AnchorTest(unittest.TestCase):
+    """On Azure DevOps a thread on a file the PR does not change shows as removed from the PR, so
+    each new thread anchors at a changed file or moves to the summary."""
+
+    def three(self):
+        return doc(finding('M1', 'major'),
+                   finding('M2', 'major', file='base/Baseline.kt', line=6239,
+                           symptom_sites=['src/Untouched.kt:4', '`src/State.kt:20-22` the field', 'ci.yml:93']),
+                   finding('M3', 'major', file='base/Other.kt', line=7, symptom_sites=['src/Untouched.kt:4']),
+                   verdict='approve_with_comments')
+
+    CHANGED = {'a.kt', 'src/State.kt', 'ci.yml'}
+
+    def test_in_diff_symptom_fallback_and_outside(self):
+        plan = post_review.plan_anchors(self.three(), {}, self.CHANGED)
+        self.assertEqual({'M1': ('a.kt', 3, None),
+                          'M2': ('src/State.kt', 20, 'base/Baseline.kt:6239'),
+                          'M3': None}, plan)
+
+    def test_unknown_changes_keep_every_causal_site(self):
+        plan = post_review.plan_anchors(self.three(), {}, None)
+        self.assertEqual(('base/Baseline.kt', 6239, None), plan['M2'])
+        self.assertEqual(('base/Other.kt', 7, None), plan['M3'])
+
+    def test_only_threads_still_to_create_are_planned(self):
+        d = self.three()
+        d['findings'].append(finding('M4', 'major', status='fixed', file='base/x.kt'))
+        d['findings'].append(finding('N1', 'nit', file='base/x.kt'))
+        plan = post_review.plan_anchors(d, {'M3': thread(7, ACTIVE)}, self.CHANGED)
+        self.assertEqual(['M1', 'M2'], sorted(plan))
+
+    def test_reconcile_moves_the_thread_and_says_why(self):
+        d = self.three()
+        host = post_review.Recorder()
+        plan = post_review.plan_anchors(d, {}, self.CHANGED)
+        threads, outside = post_review.reconcile(host, d, {}, anchors=plan)
+        created = {a['body'].split('**: ')[1].split('\n')[0]: a for a in host.actions}
+        self.assertEqual(['M1', 'M2'], sorted(created))
+        self.assertEqual(('a.kt', 3), (created['M1']['path'], created['M1']['line']))
+        self.assertEqual(('src/State.kt', 20), (created['M2']['path'], created['M2']['line']))
+        self.assertIn('**Root cause at** `base/Baseline.kt:6239`, outside this diff.', created['M2']['body'])
+        self.assertNotIn('Root cause at', created['M1']['body'])
+        self.assertEqual(['M3'], [f['id'] for f in outside])
+        summary = post_review.summary_body(d, threads, outside)
+        self.assertIn('**Outside the diff.**', summary)
+        self.assertIn('- **M3** M3, `base/Other.kt:7`.', summary)
+
+    def test_describe_names_each_decision(self):
+        lines = post_review.describe_anchors(self.three(), post_review.plan_anchors(self.three(), {}, self.CHANGED))
+        self.assertEqual(['ANCHOR M1: thread at a.kt:3.',
+                          'ANCHOR M2: base/Baseline.kt:6239 is not changed by this PR. Thread at symptom site '
+                          'src/State.kt:20.',
+                          'ANCHOR M3: base/Other.kt:7 is not changed by this PR and no symptom site is. Moved to '
+                          'the summary under Outside the diff.'], lines)
+
+    def test_azure_reads_every_page_of_the_latest_iteration(self):
+        ado = post_review.AzureDevOps('https://dev.azure.com/org', 'Proj', 'repo', 5, 'pat', False)
+        ado.http = FakeHttp([
+            {'value': [{'id': 1}, {'id': 3}, {'id': 2}]},
+            {'changeEntries': [
+                {'item': {'path': '/a.kt'}, 'changeType': 'edit'},
+                {'item': {'path': '/gone.kt'}, 'changeType': 'delete'},
+                {'item': {'path': '/new.kt'}, 'changeType': 'edit, rename'},
+                {'item': {'path': '/old.kt'}, 'changeType': 1024},
+                {'item': {'path': '/src', 'isFolder': True}, 'changeType': 'add'}],
+             'nextSkip': 5, 'nextTop': 2000},
+            {'changeEntries': [{'item': {'path': '/src/State.kt'}, 'changeType': 2}], 'nextSkip': 0}])
+        self.assertEqual({'a.kt', 'new.kt', 'src/State.kt'}, ado.changed_files())
+        urls = [c[1] for c in ado.http.calls]
+        self.assertTrue(urls[0].endswith('/pullRequests/5/iterations?api-version=7.1'))
+        self.assertIn('/iterations/3/changes?$top=2000&$skip=0&$compareTo=0', urls[1])
+        self.assertIn('$skip=5', urls[2])
+
+    def test_azure_dry_run_without_a_token_reads_nothing(self):
+        ado = post_review.AzureDevOps('https://dev.azure.com/org', 'Proj', 'repo', 5, '', True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(ado.changed_files())
+
+    def test_changed_files_load_from_mcp_json_or_a_path_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mcp = Path(tmp) / 'mcp.json'
+            mcp.write_text(json.dumps({'changedFilesSummary': {'changeEntries': [
+                {'item': {'path': '/a.kt'}, 'changeType': 2},
+                {'item': {'path': '/gone.kt'}, 'changeType': 16}], 'nextSkip': 0}}))
+            listed = Path(tmp) / 'list.txt'
+            listed.write_text('# from git diff\n/src/State.kt\nci.yml\n\n')
+            self.assertEqual({'a.kt', 'src/State.kt', 'ci.yml'},
+                             post_review.load_changed_files([str(mcp), str(listed)]))
+
+    def test_git_diff_fallback_leaves_out_deleted_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, GIT_AUTHOR_NAME='T', GIT_AUTHOR_EMAIL='t@example.com', GIT_COMMITTER_NAME='T',
+                       GIT_COMMITTER_EMAIL='t@example.com', GIT_CONFIG_GLOBAL=os.devnull)
+
+            def git(*args):
+                return subprocess.run(['git', *args], cwd=tmp, env=env, capture_output=True, text=True,
+                                      check=True).stdout.strip()
+            Path(tmp, 'keep.kt').write_text('a\n')
+            Path(tmp, 'gone.kt').write_text('b\n')
+            git('init', '-q', '-b', 'main')
+            git('add', '-A')
+            git('-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'base')
+            base = git('rev-parse', 'HEAD')
+            Path(tmp, 'keep.kt').write_text('a2\n')
+            Path(tmp, 'gone.kt').unlink()
+            Path(tmp, 'added.kt').write_text('c\n')
+            git('add', '-A')
+            git('-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'change')
+            d = doc(merge_base=base, source_head=git('rev-parse', 'HEAD'))
+            self.assertEqual({'keep.kt', 'added.kt'}, post_review.git_changed_files(d, tmp))
+            self.assertIsNone(post_review.git_changed_files(doc(), tmp))
+
+    def write_three(self, tmp):
+        findings = Path(tmp) / 'f.json'
+        findings.write_text(json.dumps(self.three()))
+        changed = Path(tmp) / 'changed.json'
+        changed.write_text(json.dumps({'changeEntries': [{'item': {'path': '/' + p}, 'changeType': 'edit'}
+                                                         for p in sorted(self.CHANGED)]}))
+        return findings, changed
+
+    def test_emit_threads_applies_the_same_decision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            findings, changed = self.write_three(tmp)
+            out = Path(tmp) / 'threads.json'
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                post_review.main([str(findings), '--host', 'azure', '--emit-threads', str(out),
+                                  '--skip-citation-check', '--changed-files', str(changed)])
+            actions = json.loads(out.read_text())['actions']
+            self.assertEqual([('a.kt', 3), ('src/State.kt', 20)],
+                             [(a['path'], a['line']) for a in actions if a['action'] == 'create_thread'])
+            summary = next(a['body'] for a in actions if a['action'] == 'summary')
+            self.assertIn('- **M3** M3, `base/Other.kt:7`.', summary)
+            self.assertIn('Changed files: 3 from --changed-files', stdout.getvalue())
+            self.assertIn('ANCHOR M3: base/Other.kt:7 is not changed by this PR', stdout.getvalue())
+
+    def test_dry_run_shows_the_decision_and_the_moved_anchor(self):
+        env = {k: v for k, v in os.environ.items()
+               if k not in ('SYSTEM_ACCESSTOKEN', 'AZURE_DEVOPS_EXT_PAT', 'AZURE_DEVOPS_TOKEN_FILE')}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, env, clear=True):
+            findings, changed = self.write_three(tmp)
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                post_review.main([str(findings), '--host', 'azure', '--dry-run', '--no-vote',
+                                  '--skip-citation-check', '--changed-files', str(changed)])
+            text = stdout.getvalue()
+            self.assertIn('ANCHOR M2: base/Baseline.kt:6239 is not changed by this PR. Thread at symptom site '
+                          'src/State.kt:20.', text)
+            self.assertIn('"filePath": "/src/State.kt"', text)
+            self.assertNotIn('"filePath": "/base/', text)
+            self.assertEqual(json.loads(findings.read_text()), self.three())  # a dry run writes nothing back
 
 
 class GitHubAdapterTest(unittest.TestCase):
@@ -523,10 +677,12 @@ class CitationGateTest(unittest.TestCase):
                 source_head=self.head)
         d['claims'] = [{'text': '1 commit', 'command': 'git rev-list --count HEAD', 'expected': expected}]
         path.write_text(json.dumps(d))
+        changed = Path(self.tmp.name) / 'changed.txt'
+        changed.write_text('a.kt\n')
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             code = post_review.main([str(path), '--host', 'azure', '--emit-threads', str(self.out),
-                                     '--checkout', str(self.repo), *extra])
+                                     '--checkout', str(self.repo), '--changed-files', str(changed), *extra])
         return code, err.getvalue()
 
     def test_posts_when_every_claim_reproduces(self):
