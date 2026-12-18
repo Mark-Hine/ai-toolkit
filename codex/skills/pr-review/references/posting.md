@@ -90,7 +90,8 @@ threads use route A or B, which update those threads in place.
 `--emit-threads` also can't read which files the PR changes. Get them from the MCP server's
 pull-request `get` with `includeChangedFiles`, save the `changedFilesSummary` JSON to a file and
 pass it as `--changed-files <file>`. Repeat the flag for each page when `nextSkip` is above 0.
-Without the flag the poster runs `git diff --name-only <merge_base> <source_head>` in the checkout.
+Without the flag the poster runs `git diff --name-only --diff-filter=d <merge_base> <source_head>`
+in the checkout, which leaves out deleted files.
 
 ## Findings outside the diff
 
@@ -108,11 +109,13 @@ for each thread it creates:
 | not changed, and a `symptom_sites` entry is | at the first such symptom site. The body opens its extra lines with "**Root cause at** `file:line`, outside this diff." |
 | not changed, and no symptom site is | no thread. The summary lists it under "Outside the diff", and its index row says so |
 
-The poster prints the decision as an `ANCHOR` line per thread in every run, after a
-`Changed files: <n> from <source>` line. The source is the PR's iteration changes, then
-`--changed-files`, then `git diff` in the checkout. A dry run without a token and an
-`--emit-threads` run use the last two. When none of them answers, the poster warns on stderr and
-anchors every thread at its causal site as before. The decision applies only when a thread is
+When it knows the changed files, the poster prints a `Changed files: <n> from <source>` line and
+then an `ANCHOR` line for each thread it would create. The source is the PR's iteration changes,
+then `--changed-files`, then `git diff` in the checkout. A dry run without a token and an
+`--emit-threads` run use the last two. A source that gives 0 files is ignored with a warning,
+because a PR always changes a file and an empty list means the source was misread, such as MCP
+output saved inside its text wrapper. When no source answers, the poster warns on stderr, prints
+no `ANCHOR` lines and anchors every thread at its causal site as before. The decision applies only when a thread is
 created. A thread that already exists keeps its anchor.
 
 ## GitHub

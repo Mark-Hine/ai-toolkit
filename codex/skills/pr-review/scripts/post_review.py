@@ -564,8 +564,13 @@ def plan_anchors(doc, by_marker, changed):
             plan[f["id"]] = (path, f.get("line"), None)
             continue
         site = next((s for s in (split_site(s) for s in f.get("symptom_sites") or []) if s[0] in changed), None)
-        plan[f["id"]] = (site[0], site[1], f"{path}:{f.get('line', '')}".rstrip(":")) if site else None
+        plan[f["id"]] = (site[0], site[1], site_text(path, f.get("line"))) if site else None
     return plan
+
+
+def site_text(path, line):
+    """`path:line`, or the bare path when the finding has no line."""
+    return f"{path}:{line}" if line not in (None, "") else str(path)
 
 
 def describe_anchors(doc, plan):
@@ -574,7 +579,7 @@ def describe_anchors(doc, plan):
     for f in doc["findings"]:
         if f["id"] not in plan:
             continue
-        where = f"{norm_path(f.get('file'))}:{f.get('line', '')}"
+        where = site_text(norm_path(f.get("file")), f.get("line"))
         anchor = plan[f["id"]]
         if anchor is None:
             lines.append(f"ANCHOR {f['id']}: {where} is not changed by this PR and no symptom site is. "
@@ -1159,9 +1164,13 @@ def changed_files_for(host, doc, args):
     sources.append(("git diff in the checkout", lambda: git_changed_files(doc, getattr(args, "checkout", "."))))
     for name, read in sources:
         changed = read()
-        if changed is not None:
+        if changed:
             print(f"Changed files: {len(changed)} from {name}")
             return changed
+        if changed is not None:
+            # A PR always changes a file, so an empty list means the source was misread, such as MCP
+            # output saved inside its text wrapper. Trusting it would move every thread to the summary.
+            print(f"WARN: 0 changed files from {name}, so it is ignored.", file=sys.stderr)
     print("WARN: cannot tell which files the PR changes, so every thread anchors at its causal site. "
           "Pass --changed-files or run from the reviewed checkout.", file=sys.stderr)
     return None

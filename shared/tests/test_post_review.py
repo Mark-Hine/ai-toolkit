@@ -305,6 +305,57 @@ class AnchorTest(unittest.TestCase):
         self.assertIn('**Outside the diff.**', summary)
         self.assertIn('- **M3** M3, `base/Other.kt:7`.', summary)
 
+    def test_a_finding_without_a_line_names_only_its_file(self):
+        d = doc(finding('M1', 'major', file='b.kt', line=None, symptom_sites=['a.kt:4']))
+        plan = post_review.plan_anchors(d, {}, {'a.kt'})
+        self.assertEqual(('a.kt', 4, 'b.kt'), plan['M1'])
+        self.assertTrue(post_review.describe_anchors(d, plan)[0].startswith('ANCHOR M1: b.kt is not changed'))
+
+    def sources(self, host_files, flag_files, git_files):
+        class Host:
+            def changed_files(self):
+                return host_files
+        with tempfile.TemporaryDirectory() as tmp:
+            args = type('Args', (), {'checkout': tmp, 'changed_files': None})()
+            if flag_files is not None:
+                path = Path(tmp) / 'changed.txt'
+                path.write_text(''.join(p + '\n' for p in flag_files))
+                args.changed_files = [str(path)]
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(post_review, 'git_changed_files', return_value=git_files), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                changed = post_review.changed_files_for(Host(), doc(), args)
+        return changed, out.getvalue(), err.getvalue()
+
+    def test_sources_are_tried_pr_then_flag_then_git(self):
+        self.assertEqual({'pr.kt'}, self.sources({'pr.kt'}, ['flag.kt'], {'git.kt'})[0])
+        self.assertEqual({'flag.kt'}, self.sources(None, ['flag.kt'], {'git.kt'})[0])
+        changed, out, _ = self.sources(None, None, {'git.kt'})
+        self.assertEqual({'git.kt'}, changed)
+        self.assertIn('Changed files: 1 from git diff in the checkout', out)
+
+    def test_an_empty_source_is_ignored_not_trusted(self):
+        changed, out, err = self.sources(set(), [], {'git.kt'})
+        self.assertEqual({'git.kt'}, changed)
+        self.assertIn('WARN: 0 changed files from PR iteration changes, so it is ignored.', err)
+        self.assertIn('WARN: 0 changed files from --changed-files, so it is ignored.', err)
+        changed, _, err = self.sources(set(), None, set())
+        self.assertIsNone(changed)
+        self.assertIn('cannot tell which files the PR changes', err)
+
+    def test_mcp_output_left_in_its_wrapper_keeps_every_thread(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            findings = Path(tmp) / 'f.json'
+            findings.write_text(json.dumps(doc(finding('M1', 'major'), verdict='approve_with_comments')))
+            wrapped = Path(tmp) / 'wrapped.json'
+            wrapped.write_text(json.dumps({'content': [{'type': 'text', 'text': '{"changedFilesSummary": {}}'}]}))
+            out = Path(tmp) / 'threads.json'
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                post_review.main([str(findings), '--host', 'azure', '--emit-threads', str(out),
+                                  '--skip-citation-check', '--changed-files', str(wrapped)])
+            actions = json.loads(out.read_text())['actions']
+            self.assertEqual([('a.kt', 3)], [(a['path'], a['line']) for a in actions if a['action'] == 'create_thread'])
+
     def test_describe_names_each_decision(self):
         lines = post_review.describe_anchors(self.three(), post_review.plan_anchors(self.three(), {}, self.CHANGED))
         self.assertEqual(['ANCHOR M1: thread at a.kt:3.',
