@@ -26,6 +26,13 @@ each finding back into findings.json under `posted`, and a re-run finds its thre
 well as by footer, which is what lets --no-footers stay idempotent. A `carried_over` list, the
 majors an earlier PR left open, gets its own table in the summary.
 
+On Azure DevOps a thread anchored on a file the PR does not change shows as "no longer exists in
+the latest pull request changes", so the poster reads the latest iteration's changes first. A
+finding whose file is not among them anchors at its first `symptom_sites` entry that is, and its
+body names the root cause it moved from. A finding with no changed site goes into the summary under
+"Outside the diff", as GitHub's own refusal does. --emit-threads and a dry run without a token take
+the changed files from --changed-files, or from `git diff` in the checkout.
+
 A finding's optional `evidence` items (references/evidence.md) are attached when its thread is
 created. Azure DevOps takes each file as a pull-request attachment and the thread embeds it. GitHub
 has no attachment API, so the thread names the file or embeds the item's own `url`.
@@ -186,13 +193,17 @@ def evidence_block(item, url=None):
     return "\n\n".join(parts)
 
 
-def finding_body(f, urls=None, footer=True):
-    """The thread body. `urls` maps an evidence path to the URL the host gave its uploaded copy."""
+def finding_body(f, urls=None, footer=True, moved_from=None):
+    """The thread body. `urls` maps an evidence path to the URL the host gave its uploaded copy.
+    `moved_from` is the causal `file:line` when the thread sits at a symptom site instead."""
     urls = urls or {}
     label, action = SEVERITY[f["severity"]]
     parts = [f"**{label}** ({action}) · **{f['id']}**: {f.get('title', '')}".rstrip(": "), "",
              f["pr_comment"]]
     extra = []
+    if moved_from:
+        extra.append(f"**Root cause at** `{moved_from}`, outside this diff. This thread sits at the first "
+                     f"symptom site the PR changes.")
     if f.get("root_cause"):
         extra.append(f"**Why:** {f['root_cause']}")
     if f.get("symptom_sites"):
@@ -318,7 +329,8 @@ def summary_body(doc, threads_by_id=None, outside=(), parts=SUMMARY_PARTS):
 
     open_outside = [f for f in outside if f.get("status", "open") in GATING]
     if open_outside:
-        lines.append("**Outside the diff.** The host could not anchor these at their line:")
+        lines.append("**Outside the diff.** These sit in files this PR does not change, or at lines the host "
+                     "cannot anchor, so they have no thread:")
         lines += [f"- **{f['id']}** {f.get('title', '')}, `{f.get('file', '')}:{f.get('line', '')}`. "
                   f"{f['pr_comment']}" for f in open_outside]
         lines.append("")
@@ -442,16 +454,157 @@ def attach_evidence(host, f, base_dir):
     return urls
 
 
-def reconcile(host, doc, by_marker, base_dir=None, footers=True, threads_by_id=None):
+# ---------------------------------------------------------------------------------------------
+# Anchoring: which files the PR changes, and where each new thread goes.
+# ---------------------------------------------------------------------------------------------
+
+# Azure DevOps VersionControlChangeType flags. A deleted file, or the old path of a rename, has no
+# right-hand side to anchor on. The REST API sends the names, the MCP server sends the number.
+CHANGE_DELETE, CHANGE_SOURCE_RENAME = 16, 1024
+SITE_RE = re.compile(r"^(?P<path>[^\s:`]+):(?P<line>\d+)")
+
+
+def norm_path(path):
+    return str(path or "").strip().strip("`").lstrip("/")
+
+
+def split_site(site):
+    """`path:line`, `path:12-14` or `path:12 note` -> (path, 12). A site without a line gives (path, None)."""
+    text = str(site or "").strip().strip("`")
+    m = SITE_RE.match(text)
+    return (norm_path(m.group("path")), int(m.group("line"))) if m else (norm_path(text), None)
+
+
+def anchorable(change_type):
+    if isinstance(change_type, int):
+        return not change_type & (CHANGE_DELETE | CHANGE_SOURCE_RENAME)
+    words = {w.strip().lower() for w in str(change_type or "").split(",")}
+    return not words & {"delete", "sourcerename"}
+
+
+def changed_paths(entries):
+    """The right-hand paths of Azure DevOps change entries, or of plain path strings."""
+    out = set()
+    for e in entries or []:
+        if isinstance(e, str):
+            if e.strip():
+                out.add(norm_path(e))
+            continue
+        if not isinstance(e, dict):
+            continue
+        item = e.get("item") or {}
+        if item.get("isFolder") or not anchorable(e.get("changeType")):
+            continue
+        if item.get("path"):
+            out.add(norm_path(item["path"]))
+    return out
+
+
+def change_entries(data):
+    """The change entries in an iteration-changes response, an MCP `changedFilesSummary`, or a list."""
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        if "changeEntries" in data:
+            return data["changeEntries"] or []
+        if "changedFilesSummary" in data:
+            return change_entries(data["changedFilesSummary"])
+    return []
+
+
+def load_changed_files(paths):
+    """Read --changed-files: JSON as Azure DevOps or its MCP server returns it, or one path per line."""
+    out = set()
+    for path in paths:
+        with open(path) as fh:
+            text = fh.read()
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = None
+        if isinstance(data, (dict, list)):
+            out |= changed_paths(change_entries(data))
+        else:
+            out |= {norm_path(line) for line in text.splitlines() if line.strip() and not line.startswith("#")}
+    return out
+
+
+def git_changed_files(doc, checkout):
+    """Files changed from scope.merge_base to scope.source_head in the checkout, or None when git cannot say."""
+    scope = doc.get("scope") or {}
+    base, head = scope.get("merge_base"), scope.get("source_head")
+    if not base or not head:
+        return None
+    try:
+        out = subprocess.run(["git", "-C", checkout or ".", "diff", "--name-only", "-z", "--diff-filter=d",
+                              base, head], capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return {norm_path(p) for p in out.split("\0") if p}
+
+
+def needs_thread(f, by_marker):
+    return (by_marker.get(f["id"]) is None and f.get("status", "open") in GATING
+            and f["severity"] != "nit")
+
+
+def plan_anchors(doc, by_marker, changed):
+    """Map finding ID -> (path, line, moved_from) for each thread to create, or None to leave it out.
+
+    With `changed` unknown every thread anchors at its causal site. Otherwise a finding on a file the
+    PR does not change anchors at its first symptom site in a changed file, and with none it gets no
+    thread and goes to the summary's "Outside the diff" list.
+    """
+    plan = {}
+    for f in doc["findings"]:
+        if not needs_thread(f, by_marker):
+            continue
+        path = norm_path(f.get("file")) or None
+        if changed is None or path is None or path in changed:
+            plan[f["id"]] = (path, f.get("line"), None)
+            continue
+        site = next((s for s in (split_site(s) for s in f.get("symptom_sites") or []) if s[0] in changed), None)
+        plan[f["id"]] = (site[0], site[1], site_text(path, f.get("line"))) if site else None
+    return plan
+
+
+def site_text(path, line):
+    """`path:line`, or the bare path when the finding has no line."""
+    return f"{path}:{line}" if line not in (None, "") else str(path)
+
+
+def describe_anchors(doc, plan):
+    """One line per planned thread, for the dry run and the log of a live or emit run."""
+    lines = []
+    for f in doc["findings"]:
+        if f["id"] not in plan:
+            continue
+        where = site_text(norm_path(f.get("file")), f.get("line"))
+        anchor = plan[f["id"]]
+        if anchor is None:
+            lines.append(f"ANCHOR {f['id']}: {where} is not changed by this PR and no symptom site is. "
+                         f"Moved to the summary under Outside the diff.")
+        elif anchor[2]:
+            lines.append(f"ANCHOR {f['id']}: {where} is not changed by this PR. Thread at symptom site "
+                         f"{anchor[0]}:{anchor[1] or 1}.")
+        else:
+            lines.append(f"ANCHOR {f['id']}: thread at {anchor[0] or 'the PR, no file'}"
+                         f"{':' + str(anchor[1] or 1) if anchor[0] else ''}.")
+    return lines
+
+
+def reconcile(host, doc, by_marker, base_dir=None, footers=True, threads_by_id=None, anchors=None):
     """Create, reply to, resolve or reactivate one thread per threaded finding. Idempotent.
 
     Returns (threads_by_id, outside): every finding's thread, existing or new, and the findings the
     host could not anchor at their line. Pass `threads_by_id` to have it filled as threads are made,
-    so a caller still knows them when a later host call fails. Evidence is uploaded only for a
+    so a caller still knows them when a later host call fails. `anchors` is plan_anchors' map: a
+    finding it maps to None gets no thread and lands in `outside`. Evidence is uploaded only for a
     thread being created, so a re-run never uploads a file twice.
     """
     head = (doc.get("scope") or {}).get("source_head", "")[:12]
     threads_by_id = {} if threads_by_id is None else threads_by_id
+    anchors = anchors or {}
     outside = []
     for f in doc["findings"]:
         t = by_marker.get(f["id"])
@@ -460,8 +613,13 @@ def reconcile(host, doc, by_marker, base_dir=None, footers=True, threads_by_id=N
         if t is None:
             # Nits live in the summary only. Fixed or retracted findings that never had a thread need none.
             if status in GATING and f["severity"] != "nit":
-                body = finding_body(f, attach_evidence(host, f, base_dir), footers)
-                t = host.create_thread(body, f.get("file"), f.get("line"))
+                anchor = anchors.get(f["id"], (f.get("file"), f.get("line"), None))
+                if anchor is None:
+                    outside.append(f)
+                    continue
+                path, line, moved_from = anchor
+                body = finding_body(f, attach_evidence(host, f, base_dir), footers, moved_from)
+                t = host.create_thread(body, path, line)
                 if t is None:
                     outside.append(f)
                 else:
@@ -622,6 +780,30 @@ class AzureDevOps:
     def threads(self):
         data = self.http.call("GET", f"{self.base}/threads?api-version={self.API}") or {}
         return [self._normalise(t) for t in data.get("value", []) if not t.get("isDeleted")]
+
+    # The documented page size cap for iteration changes. The response's nextSkip pages past it.
+    CHANGES_PAGE = 2000
+
+    def changed_files(self):
+        """Paths the PR changes at its latest iteration, against the common commit. None when unread,
+        as in a dry run without a token."""
+        data = self.http.call("GET", f"{self.base}/iterations?api-version={self.API}")
+        if data is None:
+            return None
+        # List endpoints wrap their items in `value`, but this one's reference shows only the array.
+        items = data if isinstance(data, list) else data.get("value") or []
+        ids = [i["id"] for i in items if isinstance(i, dict) and isinstance(i.get("id"), int)]
+        if not ids:
+            return None
+        entries, skip = [], 0
+        while True:
+            page = self.http.call("GET", f"{self.base}/iterations/{max(ids)}/changes?$top={self.CHANGES_PAGE}"
+                                         f"&$skip={skip}&$compareTo=0&api-version={self.API}") or {}
+            entries += page.get("changeEntries") or []
+            nxt = page.get("nextSkip") or 0
+            if nxt <= skip:
+                return changed_paths(entries)
+            skip = nxt
 
     def create_thread(self, body, path=None, line=None, status="active"):
         payload = {"comments": [{"parentCommentId": 0, "content": body, "commentType": "text"}],
@@ -866,6 +1048,10 @@ class Recorder:
     def threads(self):
         return self.existing
 
+    def changed_files(self):
+        # Emit mode reads nothing from the PR, so run() takes the files from --changed-files or git.
+        return None
+
     def attach(self, base_dir, path):
         # MCP servers have no PR attachment tool, so record the file and let the body name it.
         self.actions.append({"action": "attach", "path": path})
@@ -966,6 +1152,30 @@ def posted_from(state):
     return posted
 
 
+def changed_files_for(host, doc, args):
+    """The files the PR changes, for a host that anchors only on them: the PR's own list first, then
+    --changed-files, then `git diff` in the checkout. None when no source answers, or for GitHub,
+    which refuses an out-of-diff line itself."""
+    if not hasattr(host, "changed_files"):
+        return None
+    sources = [("PR iteration changes", host.changed_files)]
+    if getattr(args, "changed_files", None):
+        sources.append(("--changed-files", lambda: load_changed_files(args.changed_files)))
+    sources.append(("git diff in the checkout", lambda: git_changed_files(doc, getattr(args, "checkout", "."))))
+    for name, read in sources:
+        changed = read()
+        if changed:
+            print(f"Changed files: {len(changed)} from {name}")
+            return changed
+        if changed is not None:
+            # A PR always changes a file, so an empty list means the source was misread, such as MCP
+            # output saved inside its text wrapper. Trusting it would move every thread to the summary.
+            print(f"WARN: 0 changed files from {name}, so it is ignored.", file=sys.stderr)
+    print("WARN: cannot tell which files the PR changes, so every thread anchors at its causal site. "
+          "Pass --changed-files or run from the reviewed checkout.", file=sys.stderr)
+    return None
+
+
 def run(host, doc, args, base_dir=None, host_name=None, pr=None, state=None):
     """Post or reconcile everything. Returns (vote, posted), where posted maps finding ID -> thread key.
 
@@ -981,7 +1191,14 @@ def run(host, doc, args, base_dir=None, host_name=None, pr=None, state=None):
     for fid, t in index_posted(threads, doc, host_name, pr).items():
         by_marker.setdefault(fid, t)
     footers = not getattr(args, "no_footers", False)
-    threads_by_id, outside = reconcile(host, doc, by_marker, base_dir, footers, state["threads"])
+    anchors = {}
+    if any(needs_thread(f, by_marker) for f in doc["findings"]):
+        changed = changed_files_for(host, doc, args)
+        anchors = plan_anchors(doc, by_marker, changed)
+        if changed is not None:
+            for line in describe_anchors(doc, anchors):
+                print(line)
+    threads_by_id, outside = reconcile(host, doc, by_marker, base_dir, footers, state["threads"], anchors)
     existing = by_marker.get(SUMMARY_ID)
     known = posted_ids(doc, host_name, pr).get(SUMMARY_ID)
     if existing is None and known is not None and host_name == "github":
@@ -1024,6 +1241,10 @@ def main(argv=None):
     p.add_argument("--dry-run", action="store_true", help="print every write without sending it")
     p.add_argument("--emit-threads", metavar="FILE",
                    help="write the intended threads as JSON and send nothing, for posting by another client")
+    p.add_argument("--changed-files", metavar="FILE", action="append",
+                   help="the files the PR changes, as Azure DevOps or its MCP server returns them (JSON with "
+                        "changeEntries) or one path per line. Repeat for each page. Used when the poster cannot "
+                        "read the PR's iteration changes itself, as with --emit-threads")
     p.add_argument("--no-vote", action="store_true")
     p.add_argument("--vote-reject", action="store_true",
                    help="reject instead of waiting for author when gated (Azure DevOps -10 rather than -5)")
