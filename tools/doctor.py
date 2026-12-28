@@ -23,7 +23,7 @@ from collections import Counter
 from pathlib import Path
 
 # Bump when a metric changes meaning, so a run can tell that an older data file is not comparable.
-SCHEMA = 3
+SCHEMA = 4
 EVAL_SLUG = re.compile(r'trigger-eval|eval-project|evalproj|-tmp-smoke', re.I)
 # The desktop app's task-list, wrap-up and session tools. They are not work, so no rate counts them.
 PLUMBING = re.compile(r'^mcp__ccd_')
@@ -192,13 +192,23 @@ def context_of(usage):
                ('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'))
 
 
-def scan(path, replies, since='', until=''):
+def created(path):
+    """When a transcript was created, or last changed on a system that does not record creation."""
+    stat = path.stat()
+    return getattr(stat, 'st_birthtime', stat.st_mtime)
+
+
+def scan(path, replies, since='', until='', seen=None):
     """Count one transcript's events between `since` and `until`, both ISO timestamps.
 
     Returns (own, meta). `own` is a Counter of everything countable. `meta` holds the models,
     versions, skills and slash commands seen, the session's recorded cost and the token usage of each
     model call. File modified times are unreliable, so each event's own timestamp decides.
+
+    `seen` holds the `uuid` of every event counted so far, and this call adds to it. A forked or
+    resumed session copies earlier events into its own transcript, and a copy keeps its `uuid`.
     """
+    seen = set() if seen is None else seen
     own = Counter()
     meta = {'models': Counter(), 'versions': set(), 'skills': Counter(), 'slash': Counter(), 'cost': None, 'usage': {}}
     names = {}
@@ -217,6 +227,10 @@ def scan(path, replies, since='', until=''):
             stamp = event.get('timestamp') or stamp
             if stamp and (stamp < since or (until and stamp > until)):
                 continue
+            if event.get('uuid'):
+                if event['uuid'] in seen:
+                    continue
+                seen.add(event['uuid'])
             if event.get('version'):
                 meta['versions'].add(event['version'])
             if kind == 'system' and 'compact' in str(event.get('subtype', '')):
@@ -372,7 +386,7 @@ def collect(home, days, use_alias=False, now=None):
     split = {'main': Counter(), 'subagents': Counter()}
     sessions, per_project = {}, Counter()
     versions, skills, slash = set(), Counter(), Counter()
-    usage, skipped_eval = [], 0
+    usage, seen, transcripts, skipped_eval = {}, set(), [], 0
     root = home / 'projects'
 
     def record(session_id, project):
@@ -386,30 +400,34 @@ def collect(home, days, use_alias=False, now=None):
         if EVAL_SLUG.search(project.name):
             skipped_eval += len(files)
             continue
-        for path in files:
-            is_sub = 'subagents' in path.parts
-            own, meta = scan(path, replies if not is_sub else [], since, until)
-            if not own['tool_calls'] and not own['prompts'] and not own['plumbing_calls']:
-                continue
-            totals.update(own)
-            usage.extend(meta['usage'].values())
-            split['subagents' if is_sub else 'main'].update({key: own[key] for key in SPLIT_KEYS})
-            session = record(path.parent.parent.name if is_sub else path.stem, project.name)
-            session['all'].update(own)
-            if is_sub:
-                totals['subagent_transcripts'] += 1
-                continue
-            session['main'] = True
-            session['own'] = own
-            session['file'] = None if use_alias else str(path)
-            session['context'] = [context_of(u) for u in meta['usage'].values()]
-            session['cost'], session['models'], session['versions'] = meta['cost'], meta['models'], meta['versions']
-            per_project[session['project']] += 1
-            versions |= meta['versions']
-            skills.update(meta['skills'])
-            slash.update(meta['slash'])
-            if meta['skills'] or meta['slash']:
-                totals['sessions_with_skill'] += 1
+        transcripts += [(created(path), str(path), path, project.name) for path in files]
+
+    # Oldest first across every project, so an event counts for the session it happened in, not for a fork.
+    for _, _, path, project_name in sorted(transcripts):
+        is_sub = 'subagents' in path.parts
+        own, meta = scan(path, replies if not is_sub else [], since, until, seen)
+        if not own['tool_calls'] and not own['prompts'] and not own['plumbing_calls']:
+            continue
+        totals.update(own)
+        calls = {call: use for call, use in meta['usage'].items() if call not in usage}
+        usage.update(calls)
+        split['subagents' if is_sub else 'main'].update({key: own[key] for key in SPLIT_KEYS})
+        session = record(path.parent.parent.name if is_sub else path.stem, project_name)
+        session['all'].update(own)
+        if is_sub:
+            totals['subagent_transcripts'] += 1
+            continue
+        session['main'] = True
+        session['own'] = own
+        session['file'] = None if use_alias else str(path)
+        session['context'] = [context_of(use) for use in calls.values()]
+        session['cost'], session['models'], session['versions'] = meta['cost'], meta['models'], meta['versions']
+        per_project[session['project']] += 1
+        versions |= meta['versions']
+        skills.update(meta['skills'])
+        slash.update(meta['slash'])
+        if meta['skills'] or meta['slash']:
+            totals['sessions_with_skill'] += 1
 
     mains = [s for s in sessions.values() if s['main']]
     tool_calls = totals['tool_calls']
@@ -479,10 +497,10 @@ def collect(home, days, use_alias=False, now=None):
                              for model, count in by_model.most_common() if model and count >= 10},
         'tokens': {
             'model_calls': len(usage),
-            'input': sum(int(u.get('input_tokens') or 0) for u in usage),
-            'output': sum(int(u.get('output_tokens') or 0) for u in usage),
-            'cache_read': sum(int(u.get('cache_read_input_tokens') or 0) for u in usage),
-            'cache_creation': sum(int(u.get('cache_creation_input_tokens') or 0) for u in usage),
+            'input': sum(int(u.get('input_tokens') or 0) for u in usage.values()),
+            'output': sum(int(u.get('output_tokens') or 0) for u in usage.values()),
+            'cache_read': sum(int(u.get('cache_read_input_tokens') or 0) for u in usage.values()),
+            'cache_creation': sum(int(u.get('cache_creation_input_tokens') or 0) for u in usage.values()),
         },
         'context': {
             'mean_tokens_per_call': int(statistics.mean(contexts)) if contexts else 0,
