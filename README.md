@@ -13,7 +13,7 @@ My portable setup for AI coding agents. It gives Claude Code, OpenAI Codex and G
 | `design-kit` | Tiered UI design rules (HIG, Material 3, WCAG 2.2, house), a design playbook and a UI reviewer agent | 1.11.1 |
 | `pr-review` | A formal written PR review with a standards-cited findings register, posted to Azure DevOps or GitHub when asked | 1.10.1 |
 | `guard-kit` | A hook that blocks protected-branch and force pushes, destructive git and edits to secrets | 1.4.1 |
-| `toolkit` | Multi-agent orchestration (`orchestrate`), plus audit and pre-PR check skills for maintaining this repo | 1.8.2 |
+| `toolkit` | Multi-agent orchestration (`orchestrate`), plus audit and pre-PR check skills for maintaining this repo | 2.0.0 |
 <!-- plugin-versions:end -->
 
 Versions are the Claude Code plugin versions, which installs pin to. `scripts/build/build.py` keeps this column current.
@@ -109,6 +109,7 @@ Every rule, standards reference and pr-review pack carries a `verified:` date an
 | `tools/freshness.py` | Every push, and monthly | Warns at 90 days and fails at 180. The monthly `scheduled` workflow opens a `freshness` issue when anything is due |
 | `tools/linkcheck.py` | Monthly | Checks every cited URL and opens a `linkcheck` issue when a source is gone |
 | `tools/source_anchors.py` | Every push (lint), and monthly | Confirms that the sentence each source key rests on is still on the live page ([format](docs/source-anchors.md)), and opens an `anchors` issue when a quote drifts |
+| `tools/doctor.py` | By hand | Counts how recent Claude Code sessions went, such as errors, unfiltered test runs and reply length, to show whether a rule or hook changed anything. Run it for 2 windows and compare |
 | `/toolkit:audit` | By hand | Re-reads each source, writes `docs/audits/<date>-audit.md` with proposed fixes, and refreshes stamps only after you confirm |
 
 When the freshness job warns, run the audit from this checkout, land each fix as a small PR against its source, then let the audit refresh the stamps. In Codex the skills are `$toolkit-audit` and `$toolkit-check`, and in Antigravity `/toolkit-audit` and `/toolkit-check`.
