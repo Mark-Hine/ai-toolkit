@@ -273,6 +273,52 @@ class CollectTest(unittest.TestCase):
         report = doctor.collect(self.home, days=14, now=end)
         self.assertEqual((report['workarounds']['sleep'], report['window_end']), (1, '2026-01-12'))
 
+    def forked(self):
+        """A session and a fork of it. A fork copies every event with its `uuid` under a new session ID."""
+        usage = {'input_tokens': 10, 'cache_read_input_tokens': 90, 'output_tokens': 5}
+        events = [
+            prompt('check the log'),
+            assistant(use('f1', 'Bash', command='cat log.txt'), call='msg_f1', usage=usage, model='model-a'),
+            result('f1', 'Exit code 1', error=True),
+            {'type': 'system', 'subtype': 'compact_boundary'},
+            say('The log is empty.', call='msg_f2', usage=usage, model='model-a'),
+        ]
+        original = [dict(event, uuid=f'u{index}', sessionId='z-original') for index, event in enumerate(events)]
+        return original, [dict(event, sessionId='a-fork') for event in original]
+
+    def test_a_fork_adds_nothing_for_the_events_it_copies(self):
+        original, fork = self.forked()
+        self.write('-work-app/z-original.jsonl', original)
+        before = doctor.collect(self.home, days=14)
+        self.write('-work-aaa/a-fork.jsonl', fork)
+        after = doctor.collect(self.home, days=14)
+        self.assertEqual(before['compactions'], 1)
+        for key in ('sessions', 'sessions_by_project', 'tool_calls', 'tool_errors', 'workarounds', 'replies', 'tokens',
+                    'context', 'compactions', 'session_list', 'largest_sessions'):
+            self.assertEqual(after[key], before[key], key)
+
+    def test_a_fork_counts_only_what_happened_after_it_split(self):
+        original, fork = self.forked()
+        self.write('-work-app/z-original.jsonl', original)
+        self.write('-work-aaa/a-fork.jsonl', fork + [
+            dict(prompt('now fix it'), uuid='n1'),
+            dict(assistant(use('n1', 'Read', file_path='/r/log.txt'), call='msg_n1', usage={'input_tokens': 7}), uuid='n2'),
+            dict(say('Fixed.', call='msg_n2', usage={'input_tokens': 9}), uuid='n3'),
+        ])
+        report = doctor.collect(self.home, days=14)
+        rows = {row['session']: (row['tool_calls'], row['tool_errors'], row['prompts'], row['compactions'])
+                for row in report['session_list']}
+        self.assertEqual(rows, {'s1': (6, 1, 1, 0), 'z-origin': (1, 1, 1, 1), 'a-fork': (1, 0, 1, 0)})
+        self.assertEqual((report['replies']['count'], report['tokens']['model_calls'], report['tokens']['input']), (3, 4, 36))
+
+    def test_counts_a_model_call_once_when_a_fork_splits_its_lines(self):
+        usage = {'input_tokens': 10}
+        first = dict(say('Reading.', call='msg_s', usage=usage), uuid='s1')
+        self.write('-work-app/z1.jsonl', [dict(prompt('go'), uuid='s0'), first])
+        self.write('-work-app/z2.jsonl', [dict(prompt('go'), uuid='s0'), first,
+                                          dict(assistant(use('x1', 'Read', file_path='/r/a'), call='msg_s', usage=usage), uuid='s2')])
+        self.assertEqual(doctor.collect(self.home, days=14)['tokens']['model_calls'], 1)
+
     def test_records_the_schema_and_the_claude_code_versions(self):
         self.write('-work-app/s8.jsonl', [dict(prompt('hi'), version='2.1.334'), dict(say('Hello.'), version='2.1.99')])
         report = doctor.collect(self.home, days=14)
