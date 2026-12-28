@@ -2,14 +2,35 @@
 """Measure Claude Code session health from local transcripts and the global setup.
 
     doctor.py [--days N] [--until DATE] [--alias] [--out FILE]   counts for a window, as JSON
-    doctor.py --digest TRANSCRIPT --out DIR                      prompts.md and timeline.md for a judge
+    doctor.py --digest TRANSCRIPT --out DIR                      prompts.md and timeline.md for a reviewer
     doctor.py --show TRANSCRIPT --line N [--count K]             a short view of raw events
 
 Reads `~/.claude/projects/**/*.jsonl`. The counts never include transcript text. They still name
-real project folders, so the doctor skill keeps every output under `~/.claude/health/` and out of
-the repository. `--alias` replaces the folder names with short hashes for a number that has to be
-quoted elsewhere. A hash of a guessable name is not a secret. The digest and the view do carry
-transcript text, with token-shaped strings redacted. Standard library only, Python 3.11 or later.
+real project folders, so keep every output under `~/.claude/health/` and out of the repository.
+`--alias` replaces the folder names with short hashes for a number that has to be quoted elsewhere.
+A hash of a guessable name is not a secret. The digest and the view do carry transcript text, with
+token-shaped strings redacted. Standard library only, Python 3.11 or later.
+
+To test a rule or a hook, run one window before the change and one after it, then compare. Recount
+the earlier window when its data file has another `schema_version`. A change smaller than these
+bands is noise:
+
+    tool_error_rate                          0.005
+    shell_for_read_share                     0.02
+    polling_loop per 1,000 tool calls        2
+    guard blocks per 1,000 tool calls        1
+    gradle_unfiltered_share                  0.05
+    tests_per_100_production_lines           1
+    median_words                             30
+    dashes plus semicolons per 1,000 words   0.3
+    share_ending_in_offer                    0.02
+    context.mean_tokens_per_call             25,000
+    compactions per session                  0.05
+    always_loaded_chars                      500
+    largest_memory_index_bytes               500
+
+Compare reply style within one model, because a change in the model mix moves the combined figures.
+`concentration` names the metrics that one session dominates.
 """
 import argparse
 import calendar
@@ -476,7 +497,7 @@ def collect(home, days, use_alias=False, now=None):
         'main_and_subagents': {part: dict(counts) for part, counts in split.items()},
         'concentration': concentration(sessions, totals),
         'largest_sessions': [largest(s) for s in sorted(mains, key=lambda s: -s['all']['tool_calls'])[:5]],
-        # Every main session, sorted by ID, so a run can pick its judged sample without a second scan.
+        # Every main session, sorted by ID, so a review can pick its sample without a second scan.
         'session_list': [{'session': s['id'], 'project': s['project'], 'file': s['file'],
                           'tool_calls': s['all']['tool_calls'], 'tool_errors': s['all']['tool_errors'],
                           'prompts': s['own']['prompts'], 'compactions': s['own']['compactions']}
@@ -590,7 +611,7 @@ def turns_of(path):
 
 
 def digest(path, out_dir):
-    """Write prompts.md and timeline.md for one transcript, so a judge can read the whole session."""
+    """Write prompts.md and timeline.md for one transcript, so a reviewer can read the whole session."""
     turns = turns_of(path)
     out_dir.mkdir(parents=True, exist_ok=True)
     with open(out_dir / 'prompts.md', 'w') as out:
