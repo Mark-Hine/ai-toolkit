@@ -13,7 +13,7 @@ My portable setup for AI coding agents. It gives Claude Code, OpenAI Codex and G
 | `design-kit` | Tiered UI design rules (HIG, Material 3, WCAG 2.2, house), a design playbook and a UI reviewer agent | 1.13.1 |
 | `pr-review` | A formal written PR review with a standards-cited findings register, posted to Azure DevOps or GitHub when asked | 1.12.2 |
 | `guard-kit` | A hook that blocks protected-branch and force pushes, destructive git and edits to secrets | 1.4.3 |
-| `toolkit` | Multi-agent orchestration (`orchestrate`), plus audit and pre-PR check skills for maintaining this repo | 2.0.0 |
+| `toolkit` | Multi-agent orchestration (`orchestrate`), plus audit and pre-PR check skills for maintaining this repo | 2.0.1 |
 <!-- plugin-versions:end -->
 
 Versions are the Claude Code plugin versions, which installs from GitHub pin to. `scripts/build/build.py` keeps this column current.
@@ -115,7 +115,7 @@ Every rule, standards reference and pr-review pack carries a `verified:` date an
 | `tools/source_anchors.py` | Every push (lint), and monthly | Confirms that the sentence each source key rests on is still on the live page ([format](docs/source-anchors.md)), and opens an `anchors` issue when a quote drifts |
 | `tools/api_status.py` | Every push (lint), and monthly | Looks up each API in `tools/api_status.toml` on its reference page and opens an `api-status` issue when one is deprecated or gone |
 | `tools/doctor.py` | By hand | Counts how recent Claude Code sessions went, such as errors, unfiltered test runs and reply length, to show whether a rule or hook changed anything. Run it for 2 windows and compare |
-| `/toolkit:audit` | By hand | Re-reads each source, writes `docs/audits/<date>-audit.md` with proposed fixes, and refreshes stamps only after you confirm |
+| `/toolkit:audit` | By hand | Re-reads each source, writes a register with proposed fixes, and refreshes stamps only after you confirm |
 
 When the freshness job warns, run the audit from this checkout, land each fix as a small PR against its source, then let the audit refresh the stamps. In Codex the skills are `$toolkit-audit` and `$toolkit-check`, and in Antigravity `/toolkit-audit` and `/toolkit-check`.
 

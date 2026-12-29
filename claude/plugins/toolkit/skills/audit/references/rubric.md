@@ -5,7 +5,7 @@ sources: house
 
 # Classification rubric
 
-One class per rule. Every class needs a quoted sentence from the source, or the Unverified flag.
+One class per rule. Every class except HOUSE needs a quoted sentence from the source, or the Unverified flag.
 
 | Class | Meaning | Grades as |
 | --- | --- | --- |
@@ -30,8 +30,8 @@ Flags. `Unverified` when the source could not be read. `Conflicts with <file:lin
 
 | Rule | Class | Why |
 | --- | --- | --- |
-| "Respect reduced motion via `LocalAccessibilityManager`" | WRONG | The Compose API exposes accessibility-service state and timeouts. Android's mechanism is the Remove animations setting and `ANIMATOR_DURATION_SCALE`. |
+| "Respect reduced motion via `LocalAccessibilityManager`" | WRONG | The Compose API only calculates recommended timeouts. Android's mechanism is the Remove animations setting and `ANIMATOR_DURATION_SCALE`. |
 | "Window size classes Compact, Medium, Expanded" | STALE | The current page adds Large (1200 to 1599 dp) and Extra-large (1600 dp and wider). |
 | "Minimum 44 by 44 pt touch targets on iOS" | PARTIAL | HIG says 44 pt is the default control size and 28 pt the minimum. |
-| "8-point spatial grid" | COMMUNITY, then narrowed | Material 3 states an 8 dp scale with 4 dp for small elements. HIG defines no grid. |
+| "8-point spatial grid" | COMMUNITY, then narrowed | Material 3 states an 8 dp scale and also uses values between the multiples of 8. HIG defines no spacing grid for iOS. |
 | "No async work from ViewModel init" | HOUSE | The maintainer's standard, kept deliberately, also supported by the official state-production page. |
