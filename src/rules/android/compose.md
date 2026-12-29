@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources:
   - https://developer.android.com/develop/ui/compose/performance/stability/strongskipping
   - https://developer.android.com/develop/ui/compose/performance/stability/fix

@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources: inline
 ---
 
@@ -12,7 +12,7 @@ Rule: `~/.claude/rules/android/testing.md`. This file holds the reasoning and th
 | Change | Required | Nice to have |
 |---|---|---|
 | ViewModel / use case / repository | Unit test in the module (`runTest`, fakes, injected dispatcher) | Turbine-style flow assertions if the repo has them |
-| New or changed Compose screen | Preview(s) for each `UiState` and a journey for the flow | Compose UI-behaviour test (Robolectric) if infra exists, and a screenshot test if the repo has a tool |
+| New or changed Compose screen | Compose UI-behaviour test if the repo has Robolectric infra, otherwise a preview for each `UiState`. Either way, a journey for the flow | Screenshot test if the repo has a tool |
 | Bug fix | Failing test reproducing the report, then green | Journey step covering the symptom |
 | Dependency / toolchain uplift | Existing tests that compiled at baseline and a runtime launch check | Journey on the 16 KB AVD when native code is involved |
 

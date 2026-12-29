@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources:
   - https://github.com/swiftlang/swift-evolution/blob/main/proposals/0461-async-function-isolation.md
   - https://github.com/swiftlang/swift-evolution/blob/main/proposals/0466-control-default-actor-isolation.md

@@ -13,8 +13,8 @@ Rule: `~/.claude/rules/android/ui-events.md`. This file holds the canonical code
   defined there as "unless it clashes fundamentally with your approach".
 - The single source behind it (manuelvivo.dev/viewmodel-events-antipatterns) calls itself opinionated and concedes the
   `Dispatchers.Main.immediate` mitigation, and kotlinx.coroutines#2886 (Elizarov's endorsement of that mitigation) is still open.
-  Orbit, MVIKotlin, FlowMVI and Ballast ship channel-style side effects as first-class APIs. The `kotlin-flow-state-event-modeling`
-  skill marks `Channel(BUFFERED).receiveAsFlow()` as the correct primitive for single-consumer exactly-once events.
+  Orbit, FlowMVI and Ballast ship channel-style side effects as first-class APIs. The `kotlin-flow-state-event-modeling`
+  skill says a buffered `Channel` exposed as a `Flow` often fits single-consumer exactly-once events better than `SharedFlow`.
 - House decision: use the buffered Channel for one-shot events. The defects that matter are (a) collection that is not
   lifecycle-aware and (b) `SharedFlow(replay = 0)` losing events. Residual, accepted: in-memory events die with the process,
   and an event received on a non-immediate dispatcher just before the collector is cancelled can be dropped.
@@ -48,7 +48,7 @@ timing is visible at the call site and controllable in tests with a `TestDispatc
 ```kotlin
 sealed interface HomeUiState {
     data object Loading : HomeUiState
-    data class Loaded(val balance: Money, val offers: List<Offer>) : HomeUiState
+    data class Loaded(val balance: Money, val offers: List<Offer>, val payments: List<Payment>) : HomeUiState
     sealed interface Error : HomeUiState {
         val message: String
         data class Auth(override val message: String) : Error
@@ -121,7 +121,7 @@ fun HomeRoute(
 The ViewModel never sees `navigator`, `Activity` or a navigation library. Only the handler does. In a hybrid repo the same
 handler mixes Compose destinations, `startActivity` and `finish`, which is what makes the pattern portable across apps.
 Why `repeatOnLifecycle`: `LaunchedEffect` is scoped to the composition, which stays alive while the screen is STOPPED, so a
-bare `collect` would navigate or `startActivity` in the background (blocked on Android 10+). Events sent while stopped wait
+bare `collect` would navigate or `startActivity` in the background (restricted on Android 10+). Events sent while stopped wait
 in the Channel buffer and are delivered when the screen restarts. This is the property that makes the buffered Channel
 preferable to `SharedFlow` here.
 
@@ -130,6 +130,7 @@ Views (Fragment/Activity): `viewLifecycleOwner.lifecycleScope.launch { repeatOnL
 ## Snackbars (Material3)
 
 ```kotlin
+@Singleton
 class SnackbarPresenter @Inject constructor() {
     private val _messages = Channel<SnackbarMessage>(Channel.BUFFERED)
     val messages: Flow<SnackbarMessage> = _messages.receiveAsFlow()   // expose the Flow, never the Channel
@@ -157,16 +158,16 @@ fun SnackbarEffect(presenter: SnackbarPresenter, hostState: SnackbarHostState) {
     }
 }
 ```
-Install once at the root `Scaffold` (`snackbarHost = { SnackbarHost(hostState) }`). Screens call `presenter.show(...)` or emit
-`ShowSnackbar` events. They never own a `SnackbarHostState`.
+Install once at the root `Scaffold` (`snackbarHost = { SnackbarHost(hostState) }`). ViewModels call `presenter.show(...)`. Screens never own a `SnackbarHostState`.
 
 ## Actions holder (callback grouping)
 
-Official position: developer.android.com/develop/ui/compose/state-hoisting prefers individual lambdas because they
-"maximize the visibility of what the composable function responsibilities are". The Compose API guidelines
-(androidx compose-api-guidelines.md) add that a stateless-parameters-plus-callbacks list "will eventually reach a point of
-scale where it becomes unwieldy" and recommend factoring callbacks into a stable holder at that point. house rule: plain
-lambdas by default, and an `XActions` holder once a screen/section composable would exceed five callbacks.
+Official position: developer.android.com/develop/ui/compose/state-hoisting prefers individual lambdas because a lambda
+list "maximizes the visibility of what the composable function responsibilities are". The Compose API guidelines
+(androidx compose-api-guidelines.md) add that a stateless-parameters-plus-callbacks list "will eventually reach a point
+of scale where it becomes unwieldy" and that it "may become appropriate to factor a collection of state and callbacks
+into an interface". House rule: plain lambdas by default, and an `XActions` holder once a screen/section composable
+would exceed five callbacks.
 
 ```kotlin
 /** Function types only. Built once in the ViewModel, so its identity is stable. {} defaults keep previews one-liners. */

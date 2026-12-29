@@ -29,8 +29,7 @@ For a re-review, the caller also gives the prior findings table. Check each prio
    dependency graph), not the source file alone.
 5. Grade. Only these count as findings:
    - **Blocker**: wrong behaviour, crash, security regression, data loss, text on new UI that is clipped, overlapped or
-     lost at 200% font scale, a touch target below 24 by 24 dp where the WCAG
-     2.5.8 spacing exception does not apply, or the task's requirement not met.
+     lost at 200% font scale, a touch target below 24 by 24 dp where no WCAG 2.5.8 exception applies, or the task's requirement not met.
    - **Major**: correctness risk under realistic input, missing test for changed logic, breaks a rule from `CLAUDE.md` or the rule files
      the author should have known, unverified claim in the author's summary.
    - **Major, checked on every review**: a test of changed logic that cannot fail, where you can name a one-line change to the

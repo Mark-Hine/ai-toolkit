@@ -2,6 +2,7 @@
 verified: 2026-09-29
 sources:
   - https://developer.apple.com/documentation/swiftui/view/alert(_:ispresented:presenting:actions:message:)
+  - https://developer.apple.com/documentation/swiftui/view/alert(_:item:actions:message:)
   - https://developer.apple.com/documentation/swiftui/navigationpath
 paths:
   - "**/*ViewModel.swift"
@@ -23,8 +24,7 @@ Canonical code and rationale: `ios-standards` skill, `references/ui-events.md`.
 - **Screen state** is one `enum State` (`loading` / `loaded(...)` / `error(...)`, plus `empty` where the whole screen can be empty, and `error` with cases when kinds differ)
   on a `@MainActor @Observable` model, `private(set)`, updated directly after `await`, with no `DispatchQueue.main.async`.
 - **Navigation, sheets and alerts are data, not events**: typed `enum Route: Hashable` in `path: [Route]` bound to
-  `NavigationStack(path:)` with `navigationDestination(for:)`, `sheet: Sheet?` bound to `sheet(item:)`, and `alert: XAlert?` bound to
-  `alert(_:isPresented:presenting:actions:message:)` through `Binding(isPresent: $model.alert)`. The system resets the binding on dismiss, so the model never clears presentation state by hand.
+  `NavigationStack(path:)` with `navigationDestination(for:)`, `sheet: Sheet?` bound to `sheet(item:)`, and `alert: XAlert?` bound to `alert(_:item:actions:message:)` with Xcode 27 or later. An older Xcode uses `alert(_:isPresented:presenting:actions:message:)` through `Binding(isPresent: $model.alert)`. The system resets the binding on dismiss, so the model never clears presentation state by hand.
   The model never imports navigation or UIKit types. One `XRouteView` maps routes to views, and deep links append the same routes.
 - **Toasts are app-scoped**: the model calls an injected `ToastPresenter` (`@Observable`, in the environment), and the root view
   renders the queue once. No screen owns toast state, and a toast is never an alert.

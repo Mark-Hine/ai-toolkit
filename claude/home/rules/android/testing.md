@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources:
   - https://developer.android.com/training/testing/local-tests
   - https://developer.android.com/training/testing/local-tests/robolectric
@@ -14,11 +14,11 @@ paths:
 # Tests (Android repos)
 
 - What a change must carry: ViewModel / use case / repository change → unit test in the same module. New or changed screen →
-  Compose UI-behaviour test if the repo already has Robolectric + Compose test infra, otherwise previews plus a journey.
+  Compose UI-behaviour test if the repo already has Robolectric + Compose test infra, otherwise previews. Either way, the flow gets a journey.
   Bug fix → failing test first, then the fix, then green. Quote both runs.
 - Stack for new tests follows the module. Plain JVM unit tests use JUnit 5 where the module runs the JUnit Platform. Robolectric tests, Compose UI tests (`createComposeRule`, from the `junit4.v2` package where the module's Compose version has it, because the v1 package is deprecated) and instrumented tests run on JUnit 4, through the Vintage engine when a module mixes both. Kotest assertions, MockK and `kotlinx-coroutines-test` (`runTest`, injected `TestDispatcher`) work on either.
   Fakes over mocks for repositories and data sources, with MockK only at true boundaries (SDKs, Android framework).
-  No new Mockito/Hamcrest, no `Thread.sleep` and no `runBlocking`. Tests share no static mutable state, because Gradle may run test classes in parallel forks.
+  No new Mockito/Hamcrest, no `Thread.sleep` and no `runBlocking`. Tests share no static mutable state, because test classes in the same Gradle test process see each other's leftovers.
 - Never `@Ignore`, delete, or loosen an assertion to go green. A failing pre-existing test is reported as pre-existing, with the
   project CLAUDE.md's known-broken list as the reference. It is not fixed inside another ticket.
 - Run the narrowest test while iterating (`./gradlew :<module>:test<Variant>UnitTest --tests '<FQCN>'`). Run the module's unit tests once, before the review step. Never run a whole-project test task without a filter unless the playbook's final step asks for it. A subagent that writes code runs filtered tests only.

@@ -31,10 +31,10 @@ For a re-review, the caller also gives the prior findings table. Check each prio
    which routes the middleware matches.
 5. Grade. Only these count as findings:
    - **Blocker**: wrong behaviour, a crash or unhandled rejection, a hydration mismatch on a shipped route, a security
-     regression (a secret in a `NEXT_PUBLIC_` variable or client code, unsanitised `dangerouslySetInnerHTML`, a server
-     action or route handler without an authorisation check, a token in `localStorage`), data loss, text on new UI
-     that is clipped, overlapped or lost at 200% zoom, a target on new UI below 24 by 24 CSS px where the WCAG 2.5.8
-     spacing exception does not apply, or the task's requirement not met.
+     regression (a secret in a `NEXT_PUBLIC_` variable or client code, unsanitised `dangerouslySetInnerHTML`, a server action
+     or route handler without an authorisation check, a token in `localStorage`), data loss, text on new UI that is clipped,
+     overlapped or lost at 200% zoom, a target on new UI below 24 by 24 CSS px where no WCAG 2.5.8 exception applies, or the
+     task's requirement not met.
    - **Major**: correctness risk under realistic input, a missing test for changed logic, a hook called conditionally,
      state copied from props or synced in an Effect, a list key from the index on a list that reorders, `'use client'`
      on a page or layout without need, a screen without loading, empty or error states, an `any` or cast that hides a

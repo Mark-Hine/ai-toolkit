@@ -39,6 +39,11 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - Quote: "Robolectric was conceived as a way to enable "unit testing" in Android apps."
 - Confirmed: 2026-11-23 (html)
 
+### ALERT-ITEM-ACTIONS-MESSAGE
+- URL: https://developer.apple.com/documentation/swiftui/view/alert(_:item:actions:message:)
+- Quote: "When the user presses or taps one of the alert’s actions, the system sets this value to nil and dismisses."
+- Confirmed: 2026-12-29 (apple-json)
+
 ### ALERT-ISPRESENTED-PRESENTING-ACTIONS-MES
 - URL: https://developer.apple.com/documentation/swiftui/view/alert(_:ispresented:presenting:actions:message:)
 - Quote: "When a person presses or taps one of the alert’s actions, the system sets this value to false and dismisses the alert."

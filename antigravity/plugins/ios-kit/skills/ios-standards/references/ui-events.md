@@ -10,13 +10,13 @@ Rule: the ios-kit ui-events rule. This file holds the canonical code and the rea
 
 ## Position
 - SwiftUI presentation is binding-driven and the framework clears the binding itself. `alert(_:isPresented:actions:)`:
-  "When the user presses or taps one of the alert's actions, the system sets this value to `false` and dismisses."
+  "When a person presses or taps one of the alert's actions, the system sets this value to `false` and dismisses the alert."
   `sheet(item:)` / `navigationDestination(item:)` take "a binding to an optional source of truth", and `NavigationStack(path:)`
   holds "a type-erased list of data representing the content of a navigation stack" (developer.apple.com/documentation/swiftui).
   So navigation, sheets and alerts are **optional state on the model**, not events: the sticky-state problem that made
   Android choose a Channel does not exist here.
 - iOS has no system toast. HIG: "Use alerts sparingly. Alerts give people important information, but they interrupt the
-  current task." Toasts are therefore an app-scoped presenter rendered once by the root, never per screen.
+  current task to do so." Toasts are therefore an app-scoped presenter rendered once by the root, never per screen.
 - Effects with no presentation binding (haptics, scroll-to, focus, dismissing the current screen) are the only true
   one-shot events. They go through a buffered, main-actor `EventStream` consumed in `.task`, which SwiftUI cancels when the
   view disappears ("If the task doesn't finish before SwiftUI removes the view or the view changes identity, SwiftUI cancels
@@ -46,7 +46,7 @@ enum HomeEffect { case paymentSucceeded; case scrollToTop; case popScreen }
 final class HomeModel {
     private(set) var state: HomeState = .loading
     var path: [HomeRoute] = []          // NavigationStack(path:)
-    var alert: HomeAlert?               // .alert(_:isPresented:presenting:actions:message:) via Binding(isPresent:)
+    var alert: HomeAlert?               // presented with .alert(_:item:actions:message:)
     let effects = EventStream<HomeEffect>()
 
     private let repository: any OffersRepository   // protocol seam; main-safety lives in the repository
@@ -117,7 +117,8 @@ struct HomeScreen: View {
         NavigationStack(path: $model.path) {
             HomeContent(state: model.state, actions: model.actions)
                 .navigationDestination(for: HomeRoute.self) { route in HomeRouteView(route: route) }
-                .alert(model.alert?.title ?? "", isPresented: Binding(isPresent: $model.alert), presenting: model.alert) { alert in
+                // Before Xcode 27: isPresented: Binding(isPresent: $model.alert), presenting: model.alert
+                .alert(model.alert?.title ?? "", item: $model.alert) { alert in
                     switch alert {
                     case .saveFailed: Button("Retry") { Task { await model.load() } }; Button("Cancel", role: .cancel) {}
                     case .sessionExpired: Button("Sign in") { model.onSignInTap() }
@@ -227,7 +228,7 @@ extension Binding where Value == Bool {
     }
 }
 ```
-`alert(item:content:)` is deprecated, and `alert(_:isPresented:presenting:actions:message:)` needs both a Bool binding and the presented value. The helper derives the Bool from the optional so the model still owns one property. The title reads from the model, so keep it on the presented value.
+`alert(item:content:)` is deprecated, and `alert(_:isPresented:presenting:actions:message:)` needs both a Bool binding and the presented value. With Xcode 27 or later, `alert(_:item:actions:message:)` takes `$model.alert` directly. With an older Xcode the helper derives the Bool from the optional so the model still owns one property. The title reads from the model, so keep it on the presented value.
 
 ## UIKit hosts (hybrid repos)
 
