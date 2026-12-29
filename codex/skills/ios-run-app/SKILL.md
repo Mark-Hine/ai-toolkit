@@ -21,7 +21,7 @@ the project's workspace, default debug scheme and bundle id from its `AGENTS.md`
    Install and launch: `xcrun simctl install <udid> <path>.app`, then `xcrun simctl launch <udid> <bundle id>` (prints the pid).
    Deep link: `xcrun simctl openurl <udid> <url>`.
 5. On the first screen: `xcrun simctl io <udid> screenshot <scratchpad>/<simulator>-<scheme>-<screen>.png`.
-   For accessibility or dark-mode checks: `xcrun simctl ui <udid> content_size accessibility-extra-large`,
+   For accessibility or dark-mode checks: `xcrun simctl ui <udid> content_size accessibility-extra-extra-extra-large`,
    `xcrun simctl ui <udid> appearance dark`, then screenshot again.
 6. When the caller names a journey file, hand it to the `ios-verifier` agent with the UDID, the bundle id, the scratchpad
    directory and confirmation that the app is launched. It returns the JSON result described in `references/journeys.md`

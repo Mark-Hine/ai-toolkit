@@ -55,7 +55,7 @@ Scope: `**/*.swift`.
 - Callbacks: leaves and reusable components take individual closures. Above five callbacks on a screen/section view, group
   them in an `XActions` struct of closures built once by the model. Never build it inside `body`, and never put state in it.
 - Accessibility on every new control: `accessibilityLabel`/`Hint`/traits, a 44 by 44 pt hit region on buttons, never below the 28 pt HIG minimum, Dynamic Type via
-  text styles or `@ScaledMetric`, layout checked at `accessibility-extra-large`, and decorative images `.accessibilityHidden(true)`.
+  text styles or `@ScaledMetric`, layout checked at `accessibility-extra-extra-extra-large`, and decorative images `.accessibilityHidden(true)`.
 - Layout adapts to size classes, with no fixed device-size frames and no orientation assumptions. Check iPad when the target supports it.
 - Follow the design-kit rules (`~/.gemini/config/guidance/design-standards.md`) for design rules and their tiers. Screens design loading, loaded, empty and error, plus partial only where they show cached or offline data. Text uses Dynamic Type styles. Delegate UI diff reviews to `ui-reviewer`.
 

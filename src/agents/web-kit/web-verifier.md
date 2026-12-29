@@ -46,9 +46,10 @@ Require only inputs relevant to the requested check. If a required input is miss
       the end. When the CLI is missing, list `npm i -D @playwright/test` under Findings and continue with the next driver.
       Never install it.
    4. Captures only. Set `driver` to `none`. Take the step 3 captures of each route the journey visits, run the "Verify"
-      actions on them, and mark interaction actions SKIPPED with the comment "no driver". When `npx --no-install playwright --version` fails, capture
-      with headless Chrome as `references/capture.md` in the design-kit standards skill describes, because a plain `npx`
-      would download the package.
+      actions on them, and mark interaction actions SKIPPED with the comment "no driver". When `npx --no-install playwright --version` fails, mark every
+      action SKIPPED and list the missing captures under Findings, so the caller can take them with headless Chrome as
+      `references/capture.md` in the design-kit standards skill describes. The guard blocks Chrome for this agent, and a
+      plain `npx` would download Playwright.
    A journey with SKIPPED actions is Unverified, never passed. A FAILED action is a finding.
 5. **Errors.** Note any error the test runner or Playwright printed from the browser console or the server.
 

@@ -31,8 +31,9 @@ For a re-review, the caller also gives the prior findings table. Check each prio
 5. Grade. Only these count as findings:
    - **Blocker**: wrong behaviour, a crash or unhandled rejection, a hydration mismatch on a shipped route, a security
      regression (a secret in a `NEXT_PUBLIC_` variable or client code, unsanitised `dangerouslySetInnerHTML`, a server
-     action or route handler without an authorisation check, a token in `localStorage`), data loss, or the task's
-     requirement not met.
+     action or route handler without an authorisation check, a token in `localStorage`), data loss, text on new UI
+     that is clipped, overlapped or lost at 200% zoom, a target on new UI below 24 by 24 CSS px where the WCAG 2.5.8
+     spacing exception does not apply, or the task's requirement not met.
    - **Major**: correctness risk under realistic input, a missing test for changed logic, a hook called conditionally,
      state copied from props or synced in an Effect, a list key from the index on a list that reorders, `'use client'`
      on a page or layout without need, a screen without loading, empty or error states, an `any` or cast that hides a
@@ -41,8 +42,9 @@ For a re-review, the caller also gives the prior findings table. Check each prio
    - **Major, checked on every review**: a test of changed logic that cannot fail, where you can name a one-line change to the
      code that leaves every test green. An amount, number or date shown to the user that is formatted with the browser locale
      where the page needs one fixed format. An identifier or personal data newly sent to a third-party script, an analytics
-     event or a log. A spec box ticked with no recorded evidence. New UI that clips or overlaps at 200% zoom.
-   - **Nit**: everything else worth a sentence, including labels, landmarks and target sizes on new UI. Style only when
+     event or a log. A spec box ticked with no recorded evidence. An interactive element on new UI without
+     an accessible name or role.
+   - **Nit**: everything else worth a sentence, such as a missing landmark on new UI. Style only when
      a rule file or the repo's lint config states it.
    Grade architecture against the codebase's own patterns ("inconsistent with itself"), never against a preferred
    library, and cap such findings at Major. Security items and verified defects are not capped. Do not invent findings

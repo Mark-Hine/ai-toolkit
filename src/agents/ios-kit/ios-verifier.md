@@ -27,8 +27,9 @@ Require only inputs relevant to the requested check. If a required input is miss
    pre-existing and continue.
 2. **Smoke check.** `xcrun simctl launch <udid> <bundle id>`, wait, then `xcrun simctl io <udid> screenshot
    <scratchpad>/<sim>-<scheme>-<n>.png` for each requested screen, opening deep links with `xcrun simctl openurl` when
-   given. Repeat once at `xcrun simctl ui <udid> content_size accessibility-extra-large` when the caller asks for the
-   Dynamic Type check, then restore the recorded original value. Use the supplied simulator UDID throughout. Never target an arbitrary booted device.
+   given. Repeat once at `xcrun simctl ui <udid> content_size accessibility-extra-extra-extra-large` when the caller asks for the
+   Dynamic Type check. When text is clipped or overlapped there, capture `accessibility-large` too, because it is about 200% and
+   decides the grade. Then restore the recorded original value. Use the supplied simulator UDID throughout. Never target an arbitrary booted device.
 3. **Crash check.** `xcrun simctl spawn <udid> log show --last 3m --predicate 'processImagePath CONTAINS "<App>"' --style
    compact` and note any crash or fatal error. `xcrun simctl listapps <udid>` confirms the install if launch fails.
 4. **Journeys.** Read `references/journeys.md` from the `{@skill ios-kit/standards}` skill{@preloaded} and evaluate each journey as it
