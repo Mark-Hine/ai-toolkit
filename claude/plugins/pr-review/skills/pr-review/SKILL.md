@@ -270,17 +270,19 @@ Untouched findings get no row. The framing sentence in the template covers them.
 
 ## Phase 5: Twin check *(when a paired repo was reviewed)*
 
-Look for a review of the equivalent change in the paired repo's main checkout, with
-`ls .local/pr-reviews/*/pr-review-*.md`, then `pr-review-*.md` at its root for older reviews. If
-found, mark shared defects in the Finding cells and emit the twins table so each gets one coordinated
-fix. If not found, skip silently. Never characterise the other repo's status without having looked.
+Look for a review of the equivalent change in the paired repo's main checkout, with `ls
+.local/pr-reviews/*/pr-review-*.md`, then `pr-review-*.md` at its root for older reviews. If found,
+set `twin` on each shared defect in `findings.json`, add the twin marker to its Standard cell
+(template.md) and emit the twins table so each gets one coordinated fix. If not found, skip
+silently. Never characterise the other repo's status without having looked.
 
 ## Phase 6: Render and deliver
 
 Render the document **from `findings.json`** per `references/template.md`, sections in order.
 Check before delivering:
 
-- Verdict matches the register (any B or open Q ⇒ Request changes).
+- Verdict matches the register (any B or unanswered Q that is open, regressed or partial ⇒ Request
+  changes).
 - Scope statement present and correct for the mode, and commit range and counts accurate.
 - **JSON↔document parity**: every finding ID in the JSON appears in the document and vice versa,
   and in the At a glance table exactly once.
@@ -296,9 +298,9 @@ Check before delivering:
   result, and `scope.not_checked` lists what could not run. The summary shows both as "Checked at".
 - `python3 scripts/check_claims.py findings.json --repo <checkout of SOURCE_HEAD>` passes: every
   claim's command still prints its expected value, and every non-blank `excerpt` line is a whole
-  line of its `excerpt_source` file. Clear each `uncovered` warning with a claim or by rewriting the
-  sentence, and recheck each `lines` warning for records hidden in loops. The poster runs the same
-  check and posts nothing while it reports an error.
+  line of its `excerpt_source` file, with the exceptions in output.md. Clear each `uncovered`
+  warning with a claim or by rewriting the sentence, and recheck each `lines` warning for records
+  hidden in loops. The poster runs the same check and posts nothing while it reports an error.
 - **Good in this delta** section present. Credit is what keeps the harsh register credible.
 - Every `evidence` item's file exists at its `path`, its caption names its method, and the scratch
   evidence worktree and any installed test build are gone (references/evidence.md).
