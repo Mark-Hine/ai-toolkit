@@ -283,7 +283,7 @@ class GuardTests(unittest.TestCase):
             for command in ('grep -n targetSdk app/build.gradle.kts', 'grep -rnE "foo|bar" app',
                             "grep -n -A75 'fun <T> load(' Api.kt", 'grep -rnA 3 -m 5 foo app',
                             'grep -ri -e foo -e bar --include=*.{kt,kts} app', 'grep -rne --filter docs',
-                            'grep -nE "^end$" notes.md', "grep -c '$schema' config.json",
+                            'grep -nE "^end$" notes.md', 'grep -nE "^(a$|b$)" notes.md', "grep -c '$schema' config.json",
                             'grep -rn foo "$HOME/notes"', 'grep -n -- --filter docs/grep.md',
                             'rg -n "foo|bar" app', "rg -n 'a; b && c > d' app", 'rg -n foo $HOME/notes'):
                 with self.subTest(role=role, command=command):
@@ -307,9 +307,31 @@ class GuardTests(unittest.TestCase):
                             "grep \\' app; touch x; echo \\'", "grep $'a\\' b' app; touch x; echo $'c\\' d'",
                             'rg "foo|bar" app | head', 'rg "$(touch x)" app', 'rg {--pre=./x.sh,foo} app',
                             'rg \\-{-pre=./x.sh,n} foo app', 'grep foo --include=*.kt;touch x',
-                            'rg "foo|bar" --pre=./x.sh app'):
+                            'rg "foo|bar" --pre=./x.sh app', 'rg --p$X""re=./x.sh foo app',
+                            'rg "--p${X}re=./x.sh" foo app', "rg '--p'$X're=./x.sh' foo app"):
                 with self.subTest(role=role, command=command):
                     self.assertIsNotNone(self.shell(command, role))
+
+    def test_specialist_commands_cannot_hide_a_command_or_option_in_an_expansion(self):
+        for role in sorted(guard.SHELL_LIMITED_ROLES):
+            # zsh runs the text in =(...) and in a glob qualifier. Braces, $'...' and an unset variable build options.
+            for command in ('cat =(touch x)', "ls *(e:'touch x':)", 'ls *(N)', "sed -n 1p {-e,'w x'} notes.md",
+                            "sed -n 1p $'-i' notes.md", 'sed -n 1p $X-i notes.md', "sed -n 1p '-'{i,n} notes.md",
+                            'sed -n 1p \\-{i,n} notes.md', 'cat ${(e)X}'):
+                with self.subTest(role=role, command=command):
+                    self.assertIsNotNone(self.shell(command, role))
+            for command in ("cat 'notes (draft).md'", 'cat notes\\ \\(draft\\).md', 'cat app/{Main,Other}.kt',
+                            'cat *.{kt,kts}', 'cat $HOME/notes.md', 'cat "$TMPDIR/out.txt"',
+                            'grep -rn foo app/{main,test}'):
+                with self.subTest(role=role, command=command):
+                    self.assertIsNone(self.shell(command, role))
+        for role, command in (('android-verifier', './gradlew test =(touch x)'),
+                              ('android-verifier', 'adb devices =(touch x)'),
+                              ('android-researcher', 'android docs search =(touch x)'),
+                              ('ios-verifier', 'xcodebuild test -scheme =(touch x)'),
+                              ('web-verifier', 'npx vitest run =(touch x)')):
+            with self.subTest(role=role, command=command):
+                self.assertIsNotNone(self.shell(command, role))
 
     def test_quoted_shell_syntax_stays_blocked_outside_searches(self):
         # adb passes its arguments to the device's shell, which would run the second command.
