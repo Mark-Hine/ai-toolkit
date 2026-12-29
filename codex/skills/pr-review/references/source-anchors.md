@@ -557,7 +557,7 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - Confirmed: 2026-11-23 (html)
 
 ### OAUTH-BROWSER-BCP
-- URL: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps
+- URL: https://www.rfc-editor.org/rfc/rfc10017
 - Quote: "The patterns in this section are presented in decreasing order of security."
 - Quote: "This section describes the architecture of a browser-based application that relies on a backend component to handle all OAuth responsibilities and API interactions."
 - Confirmed: 2026-12-29 (html)

@@ -23,7 +23,7 @@ Findings are graded against the published React, Next.js and web-platform guidan
 - **Shared code has app-wide blast radius.** A change under `packages/*` or a shared feature module reaches every app that depends on it. Grade it like a shared component (SKILL.md Phase 2, lens 3). List the consuming apps from their `package.json` `workspace:*` entries and state which ones the PR's tests actually exercise.
 - **Dependency direction.** A package that imports from an app, or from a layer the repo's documented graph puts above it, inverts the graph and is a finding. Quote the import.
 - **Pipeline changes ([TURBOREPO]).** Edits to `turbo.json`, root `package.json` scripts or build wrappers change what CI runs for every app. Check that `test`, `lint` and `check-types` still reach the changed workspace. A task filter that silently matches nothing is a Blocker, because a CI step that cannot fail certifies everything else (protocol.md §3).
-- **Lockfile and overrides.** Read `pnpm-lock.yaml` and `pnpm.overrides` changes alongside `package.json`. A new override pins a transitive version for every workspace, so it needs a stated reason, usually a CVE backport ([PNPM-OVERRIDES]).
+- **Lockfile and overrides.** Read `pnpm-lock.yaml` and override changes alongside `package.json`. pnpm 11 reads `overrides` in `pnpm-workspace.yaml` and ignores the older `pnpm.overrides` in `package.json`. A new override pins a transitive version for every workspace, so it needs a stated reason, usually a CVE backport ([PNPM-OVERRIDES]).
 
 ## React correctness
 
@@ -34,7 +34,7 @@ Graded against [REACT-RULES] and [REACT-HOOKS-RULES]. These are correctness rule
   - State derived from props or other state, computed in an effect and written back with `setState`. Compute it during render instead.
   - An effect that only responds to a user event. Move the logic into the event handler.
   - A chain of effects that set state to trigger each other.
-- **Dependencies and cleanup ([REACT-SYNC-EFFECTS]).** Every value an effect reads is in its dependency array, or the omission is justified in a comment. An effect that subscribes, sets a timer or starts a request returns a cleanup.
+- **Dependencies and cleanup ([REACT-SYNC-EFFECTS]).** Every reactive value an effect reads (props, state and values declared in the component body) is in its dependency array. Suppressing `react-hooks/exhaustive-deps` is a finding, because the lint comment hides a stale value ([useEffect](https://react.dev/reference/react/useEffect)). An effect that subscribes, sets a timer or starts a request returns a cleanup.
 - **Fetch races.** An effect that fetches and then sets state needs an ignore flag or an `AbortController`, so a slow earlier response cannot overwrite a later one. Name the two inputs that race in the finding.
 - **Stale closures.** Callbacks registered once (listeners, intervals, `redux-persist` callbacks) that read state captured at registration time.
 - **Keys ([REACT-KEYS]).** List keys are stable identifiers from the data. Array indexes as keys are a finding only when the list reorders, filters or inserts.
@@ -42,15 +42,15 @@ Graded against [REACT-RULES] and [REACT-HOOKS-RULES]. These are correctness rule
 
 ## UI design ([UI-STANDARDS], [WCAG22])
 
-- Grade UI against the tiered design rules, the `design-standards.md` file the toolkit installs (`~/.claude/rules/` on Claude Code, `guidance/` on Codex and Antigravity). The `design-standards` skill carries the sources, rationale and APIs. Cite the rule ID and source key in each finding. T1 breaches grade Blocker or Major by user impact, T2 breaches grade Nit unless the project opts the rule in. Web specifics are WEB-1 to WEB-4 (landmarks, `clamp()` with a relative maximum, tokens as custom properties, container queries for components) and A11Y-5 for the 24 px target floor, with keyboard focus rings visible on every interactive element (WCAG 2.4.7).
+- Grade UI against the tiered design rules, the `design-standards.md` file the toolkit installs (`~/.claude/rules/` on Claude Code, `guidance/` on Codex and Antigravity). The `design-standards` skill carries the sources, rationale and APIs. Cite the rule ID and source key in each finding. T1 breaches grade Blocker or Major by user impact, T2 breaches grade Nit unless the project opts the rule in. Web specifics are WEB-1 to WEB-6 (landmarks, `clamp()` with a `rem` minimum and a maximum at least twice the minimum, tokens as custom properties, container queries for components, app icons and favicons) and A11Y-5 for the 24 px target floor, with keyboard focus rings visible on every interactive element (WCAG 2.4.7).
 
 ## State
 
 Graded against [REDUX-STYLE]. Quote its priority level (A Essential, B Strongly Recommended, C Recommended) rather than inventing a severity.
 
 - **Priority A rules** are Major when broken in the delta. They include "Do Not Mutate State" outside Immer-backed RTK reducers, "Do Not Put Non-Serializable Values in State or Actions", and "Only One Redux Store Per App".
-- **Redux Toolkit.** New slices use `createSlice` and new async flows use `createAsyncThunk` or RTK Query. Hand-written action types and switch reducers in new code are a Nit in a repo that already uses RTK.
-- **Persisted state.** Read the `redux-persist` config (`whitelist`, `blacklist`, storage engine). Anything persisted lands in `localStorage` or `sessionStorage` in plain text. Tokens, PII and authorisation flags there are graded under Security below. `redux-persist` itself has had no release in years, so a new dependency on it is worth a Question (maintenance status Unverified at the time of writing).
+- **Redux Toolkit.** New slices use `createSlice` and data fetching uses RTK Query, or `createAsyncThunk` where it does not fit, and other async logic uses thunks or listeners. Hand-written action types and switch reducers in new code are a Nit in a repo that already uses RTK.
+- **Persisted state.** Read the `redux-persist` config (`whitelist`, `blacklist`, storage engine). Anything persisted lands in `localStorage` or `sessionStorage` in plain text. Tokens, PII and authorisation flags there are graded under Security below. `redux-persist`'s latest stable release dates from 2019, so a new dependency on it is worth a Question. Check the npm registry at review time, because a new major version is in beta.
 - **Server state versus UI state.** Remote data cached in Redux needs an owner for staleness and invalidation. Flag duplicated sources of truth, such as the same entity kept in a slice and in component state.
 
 ## Next.js
@@ -58,7 +58,7 @@ Graded against [REDUX-STYLE]. Quote its priority level (A Essential, B Strongly 
 Confirm the version-matched doc at review time (protocol.md §13). The Pages Router and App Router docs are separate trees on nextjs.org.
 
 - **Static export limits ([NEXT-STATIC]).** Under `output: "export"` the build is plain files, so nothing that needs a Next.js server runs. The unsupported list includes API routes, `rewrites`, `redirects` and `headers` in `next.config.js`, Middleware (renamed Proxy in Next 16), ISR, `getServerSideProps`, Server Actions and the default image loader. Config for any of these in a static-export app is dead code that looks like protection. Security headers must then come from the host, CDN or reverse proxy, and the review asks where.
-- **Environment variables ([NEXT-ENV]).** `NEXT_PUBLIC_*` values are inlined into the client bundle at build time. A secret, internal hostname or signing key behind that prefix is shipped to every browser. Non-prefixed variables read in client components resolve to `undefined`.
+- **Environment variables ([NEXT-ENV]).** `NEXT_PUBLIC_*` values are inlined into the client bundle at build time. A secret, internal hostname or signing key behind that prefix is shipped to every browser. Other variables from the environment or `.env` files stay out of the bundle. Every variable under `env` in `next.config.js` is included, whatever its name, so check that key for secrets ([Next.js `env`](https://nextjs.org/docs/app/api-reference/config/next-config-js/env)).
 - **Build gates.** `typescript.ignoreBuildErrors` and `eslint.ignoreDuringBuilds` skip those checks in `next build`. The Next.js docs call the TypeScript flag "very dangerous" unless type checks run elsewhere ([NEXT-TS-CONFIG], [NEXT-ESLINT-CONFIG]). Next 16 removed `next lint` and the `eslint` config key, so on 16 linting only happens if CI runs it. When either flag is set, or on Next 16, confirm CI runs `tsc`/`check-types` and `lint` for the changed workspace, and that the step can fail.
 - **Pages Router.** Data fetching belongs in `getStaticProps`/`getServerSideProps` or client effects that follow the React rules above. `_app.tsx` and `_document.tsx` changes apply to every page. `router.query` is empty on the first render of a statically optimised page. Code that acts on it before `router.isReady` (a fetch, a redirect, an auth decision) is a finding.
 - **App Router.** Check the `"use client"` boundary. Server-only code (secrets, database clients) must not be imported into a client component. Server Actions are public endpoints and need the same authorisation checks as an API route.
@@ -71,7 +71,7 @@ Cite the ASVS 5.0.0 chapter and requirement ID ([ASVS5]). Chapter numbering chan
 | Area | ASVS 5.0.0 | What to check in the delta |
 |---|---|---|
 | Token storage | V7 Session Management, V9 Self-contained Tokens, V14 Data Protection | Where access, refresh and ID tokens live. `localStorage`, `sessionStorage` and persisted Redux are readable by any script on the origin ([OWASP-HTML5]). Grade against the threat model, because an XSS then exfiltrates the refresh token. Prefer memory plus an `HttpOnly` cookie or a backend-for-frontend, per [OAUTH-BROWSER-BCP]. |
-| OAuth and OIDC client | V10 OAuth and OIDC | Authorization code with PKCE (S256), with `state` generated per request, stored, compared and discarded. `nonce` is checked when an ID token is used. No implicit flow. The `redirect_uri` is an exact, registered value ([RFC9700]). When native apps use this flow, the redirect back to the app follows [RFC8252]. |
+| OAuth and OIDC client | V10 OAuth and OIDC | Authorization code with PKCE (S256). CSRF protection comes from a per-request `state` value that is stored, compared and discarded, or from PKCE where the change shows that the authorization server supports it. Without either, a missing `state` check is a finding. `nonce` is checked when an ID token is used. No implicit flow. The `redirect_uri` is an exact, registered value ([RFC9700]). When native apps use this flow, the redirect back to the app follows [RFC8252]. |
 | Redirects | V2 Validation and Business Logic, V3 Web Frontend Security | Any `returnUrl`, `redirect_uri` or `next` parameter is matched against an allow-list before `window.location` or `router.push`. Open redirects in an auth flow are a Blocker. |
 | XSS and output | V1 Encoding and Sanitization, V3 Web Frontend Security | `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, and `href`/`src` built from untrusted input (a `javascript:` URL). Sanitiser in use and its config ([OWASP-XSS]). |
 | Clickjacking and framing | V3 Web Frontend Security | `Content-Security-Policy: frame-ancestors` with an explicit list. Browsers ignore an `X-Frame-Options` header that carries `ALLOW-FROM`, while `DENY` and `SAMEORIGIN` still work ([MDN-XFO], [OWASP-CLICKJACK]). Check the header is actually served (see static export above), not just configured. |
@@ -88,7 +88,7 @@ Graded against [WCAG22] Level AA, with [ARIA-APG] for widget patterns. A static 
 - **Focus.** After a route change or a multi-step flow advances, focus moves to the new heading or main region. Dialogs trap focus and restore it on close.
 - **Semantics.** Interactive elements are `<button>` or `<a href>`, not clickable `<div>`s. Custom widgets follow the matching APG pattern, including keyboard support.
 - **Contrast and target size.** WCAG 2.2 adds 2.5.8 Target Size (Minimum) at AA. Check new design-system tokens rather than individual screens.
-- **Accessible authentication.** WCAG 2.2 3.3.8 Accessible Authentication (Minimum) is AA. Blocking paste or password managers on password and OTP fields fails it.
+- **Accessible authentication.** WCAG 2.2 3.3.8 Accessible Authentication (Minimum) is AA. Blocking paste or password managers on password and OTP fields fails it, unless the step offers another method with no cognitive function test.
 
 ## Tests and build
 
@@ -97,7 +97,7 @@ Graded against [WCAG22] Level AA, with [ARIA-APG] for widget patterns. A static 
 - **Network mocks.** An axios or fetch mock should assert the request (URL, method, body, headers) as well as return a canned response. Auth flows need tests for the failure and `state`-mismatch paths, not only the happy path.
 - **Snapshots.** Large component snapshots accepted with `-u` in the same PR carry no evidence. Grade the behavioural assertions instead.
 - **Coverage.** Read the `jest.config` thresholds. A PR that lowers them, or adds its files to `coveragePathIgnorePatterns`, needs a stated reason.
-- **Version currency.** Check the pinned Next.js and React majors against the Next.js security release program ([NEXT-SECURITY-PROGRAM]) and [REACT-VERSIONS] at review time, and record the date (protocol.md §13). Raise it as a finding only when the delta changes the pinned version or deepens reliance on an unsupported line, for example a new app on an unpatched major (protocol.md §1). Otherwise record it in the scope block as context.
+- **Version currency.** Check the pinned Next.js and React majors against the Next.js support policy (https://nextjs.org/support-policy), its security releases ([NEXT-SECURITY-PROGRAM]) and [REACT-VERSIONS] at review time, and record the date (protocol.md §13). Raise it as a finding only when the delta changes the pinned version or deepens reliance on an unsupported line, for example a new app on an unpatched major (protocol.md §1). Otherwise record it in the scope block as context.
 
 > **PRAGMATISM GUARDRAILS, DO NOT FLAG.** These are legitimate choices that the official docs do not rank. Unless the repo has adopted a standard that the change contradicts, do **not** raise findings for:
 > - Redux (with or without RTK) against Zustand, Jotai, React Query or Context
@@ -160,7 +160,7 @@ The sentence each key rests on, and the date it was last confirmed on the live p
 | [NEXT-TS-CONFIG] | https://nextjs.org/docs/pages/api-reference/config/next-config-js/typescript |
 | [NEXT-ESLINT-CONFIG] | https://nextjs.org/docs/15/app/api-reference/config/next-config-js/eslint (option removed from `next.config.js` in Next 16) |
 | [NEXT-CSP] | https://nextjs.org/docs/app/guides/content-security-policy |
-| [NEXT-SECURITY-PROGRAM] | https://nextjs.org/blog/next-security-release-program (which release lines receive security patches) |
+| [NEXT-SECURITY-PROGRAM] | https://nextjs.org/blog/next-security-release-program (scheduled security releases. The supported release lines are at https://nextjs.org/support-policy) |
 | [REDUX-STYLE] | https://redux.js.org/style-guide/ |
 | [TESTING-PRINCIPLES] | https://testing-library.com/docs/guiding-principles/ |
 | [TESTING-QUERIES] | https://testing-library.com/docs/queries/about/#priority |
@@ -175,7 +175,7 @@ The sentence each key rests on, and the date it was last confirmed on the live p
 | [MDN-XFO] | https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Frame-Options (a header carrying `ALLOW-FROM` is ignored) |
 | [MDN-FRAME-ANCESTORS] | https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors (not supported in `<meta>`) |
 | [MDN-POSTMESSAGE] | https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage |
-| [OAUTH-BROWSER-BCP] | https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps (Internet-Draft, check the current revision at review time) |
+| [OAUTH-BROWSER-BCP] | https://www.rfc-editor.org/rfc/rfc10017 (RFC 10017, OAuth 2.0 for Browser-Based Applications) |
 | [RFC8252] | https://datatracker.ietf.org/doc/html/rfc8252 (OAuth 2.0 for Native Apps) |
 | [RFC9700] | https://www.rfc-editor.org/rfc/rfc9700 (OAuth 2.0 Security BCP) |
 | [PNPM-OVERRIDES] | https://pnpm.io/settings/dependency-resolution#overrides |
@@ -208,7 +208,7 @@ The sentence each key rests on, and the date it was last confirmed on the live p
 [MDN-XFO]: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Frame-Options
 [MDN-FRAME-ANCESTORS]: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors
 [MDN-POSTMESSAGE]: https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage
-[OAUTH-BROWSER-BCP]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps
+[OAUTH-BROWSER-BCP]: https://www.rfc-editor.org/rfc/rfc10017
 [RFC8252]: https://datatracker.ietf.org/doc/html/rfc8252
 [RFC9700]: https://www.rfc-editor.org/rfc/rfc9700
 [PNPM-OVERRIDES]: https://pnpm.io/settings/dependency-resolution#overrides

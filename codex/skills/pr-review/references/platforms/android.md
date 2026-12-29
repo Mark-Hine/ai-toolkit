@@ -54,8 +54,7 @@ source, don't assume:
 - **Framework-free lower layers:** ViewModels and below hold no `Context`/`Activity`/UI classes
   (SR) and no `AndroidViewModel` (R).
 
-> **PRAGMATISM GUARDRAILS, DO NOT FLAG ([NIA-1273]):** NowInAndroid's maintainers explicitly
-> defend these as correct, pragmatic choices. Do **not** raise findings for:
+> **PRAGMATISM GUARDRAILS, DO NOT FLAG ([NIA-1273], [HOUSE]):** NowInAndroid's maintainers defend the optional domain layer, a UI layer that depends directly on the data layer, and module-level dependency inversion. The other items are house choices. Do **not** raise findings for:
 > - ViewModels calling repositories directly (no mandatory use-case indirection)
 > - use cases without an interface each (interface-per-use-case is Clean-Architecture dogma, not
 >   official guidance)
@@ -87,19 +86,21 @@ source, don't assume:
   never converged: [KTX-2886], the request for a primitive that would have settled it, is open since
   2021 with the coroutines lead's `Main.immediate` solution as its top answer, and actively-maintained
   MVI frameworks ship the pattern as a first-class API ([ORBIT-SE] caches side effects when nothing is
-  listening and collects them lifecycle-aware. MVIKotlin `Label`, FlowMVI `Action` and Ballast work likewise).
+  listening and collects them lifecycle-aware. FlowMVI `Action` and Ballast ship one too, and so does MVIKotlin `Label`, which is not cached for a late subscriber).
   Google's own samples ([NIA], architecture-samples, socialite) contain no VM→UI event channel at all.
   Cite that as the **exemplar**, never as proof of a defect.
   **What IS reviewable here.** Grade these, not the channel's existence:
   - **Collection that isn't lifecycle-aware**, meaning a bare `collect` in `lifecycleScope.launch`, or a
     `LaunchedEffect` without `repeatOnLifecycle`/`flowWithLifecycle`. `LaunchedEffect` is scoped to the
     **composition, not the lifecycle**, and Compose keeps the composition alive while STOPPED, so the
-    effect body runs in the background: `startActivity` is blocked outright on Android 10+, and
-    navigation lands mid-transition. This is the real bug and it has no defenders. Even
-    [EVENT-ANTIPATTERNS]' own straw-man example is lifecycle-gated, and Google's recommended
-    state-based navigation still wraps collection in `.flowWithLifecycle(lifecycle)` ([SAFE-COLLECT]).
+    effect body runs in the background: `startActivity` is restricted on Android 10+, and navigation lands
+    mid-transition. This is the real bug and it has no defenders. Even [EVENT-ANTIPATTERNS]' own straw-man
+    example is lifecycle-gated, and Google's recommended state-based navigation still wraps collection in
+    `.flowWithLifecycle(lifecycle)` ([VM-EVENTS], [SAFE-COLLECT]).
   - **`MutableSharedFlow(replay = 0)` for events**, which is actually lossy when nothing is collecting.
-    `Channel(BUFFERED)` + `receiveAsFlow()` is **not**. Keep the two distinct rather than lumping them.
+    `Channel(BUFFERED)` + `receiveAsFlow()` buffers while nothing collects, though a non-immediate
+    dispatcher can still drop an event when the collector is cancelled. Keep the two distinct rather than
+    lumping them.
   - **More than one collector on a single `Channel`.** `receiveAsFlow()` is single-consumer, so
     collectors split the stream arbitrarily.
   - **Events carrying anything that must survive process death** (payment result, auth outcome). That
@@ -110,7 +111,7 @@ source, don't assume:
     differs by form factor.
   - Sending/collecting off `Dispatchers.Main.immediate` is worth an **N**, citing [KTX-2886].
 - ViewModels at screen level only. Reusable components use plain state-holder classes (SR). State
-  is hoisted, and composables are kept stateless where practical ([BANES-STABILITY]).
+  is hoisted, and composables are kept stateless where practical.
 
 **Compose design system, correctness audit ([JETSNACK], [STREAM-THEME], [EFFECTIVE-COMPOSE], [COMPOSE-API]):**
 Open the `:DesignSystem` module (or equivalent) and grade its *correctness*. Presence of a design-system
@@ -144,14 +145,14 @@ screen consumes it). Check:
   `compose-stability-diagnostics` for the matching sub-checks rather than re-deriving them.
 
 **Compose stability & recomposition ([BANES-STABILITY]):**
-- Method, not vibes: run Compose compiler metrics on a **release** build, filter
-  restartable-but-not-skippable composables, look for parameters whose instances change on every
-  emission, and check for screen-local UI models rather than data-layer types in
-  composable signatures. Profile first (JankStats/Perfetto). Recomposition findings without a
-  metric or quoted unstable parameter are `Unverified`.
+- Method, not vibes: run Compose compiler metrics on a **release** build, look for parameters whose
+  instances change on every emission, and check for screen-local UI models rather than data-layer types in
+  composable signatures. Below Kotlin 2.0.20, also filter restartable-but-not-skippable composables.
+  Profile first (JankStats/Perfetto). Recomposition findings without a metric or quoted unstable parameter
+  are `Unverified`.
 
 **UI design ([UI-STANDARDS], [M3-DESIGN], [WCAG22]):**
-- Grade UI against the tiered design rules, the `design-standards.md` file the toolkit installs (`~/.claude/rules/` on Claude Code, `guidance/` on Codex and Antigravity). The `design-standards` skill carries the sources, rationale and APIs. Cite the rule ID and source key in each finding. T1 breaches grade Blocker or Major by user impact, T2 breaches grade Nit unless the project opts the rule in. Android specifics are AND-1 to AND-6 (colour roles, edge to edge, five window size classes, orientation at target 36, motion scheme, predictive back), with A11Y-3 for the 48 dp target and A11Y-7 for 200% font scale.
+- Grade UI against the tiered design rules, the `design-standards.md` file the toolkit installs (`~/.claude/rules/` on Claude Code, `guidance/` on Codex and Antigravity). The `design-standards` skill carries the sources, rationale and APIs. Cite the rule ID and source key in each finding. T1 breaches grade Blocker or Major by user impact, T2 breaches grade Nit unless the project opts the rule in. Android specifics are AND-1 to AND-7 (colour roles, edge to edge, five window size classes, orientation at target 36, motion scheme, predictive back, adaptive launcher icon), with A11Y-3 for the 48 dp target and A11Y-7 for 200% font scale.
 
 **Coroutines & Flow ([ARCH-RECS], [ARCH-GUIDE], [NIA], [COROUTINES]):**
 - Layers communicate via coroutines/Flow (SR). ViewModels receive Flows and launch work in
@@ -216,13 +217,13 @@ only for a site that meets the last column, at the severity its effect earns (pr
 **Framework ([MASVS], [MASTG]):** OWASP MASVS v2.1.0 is the verification standard (8 groups, 24
 controls). MASTG supplies atomic tests (`MASTG-TEST-xxxx`). Cite test IDs
 in Refs where known. **Declare the target MAS profile in the review**: L1 = baseline for all apps,
-**L2 = defense-in-depth for sensitive-data apps (finance/health, typically the right target
-here)**, and R = resilience add-on where the threat model warrants it. Grade each control
+**L2 = defense-in-depth for sensitive-data apps (finance/health, typically the right target here)**, R =
+resilience add-on where the threat model warrants it, and P = privacy baseline. Grade each control
 Pass/Fail/Partial/Unverified with `file:line` evidence.
 
 | Control | What it requires | Static-check recipe (open & quote) |
 |---|---|---|
-| STORAGE-1 | Sensitive data stored securely | Where tokens/PII actually live (plain `SharedPreferences`/files/Room = Fail, and external storage writes). Grade against the **current** recommended at-rest approach. **Verify at review time (protocol.md §13). `EncryptedSharedPreferences`/`security-crypto` is deprecated, so its use is a graded finding, not a pass**. The current guidance is Keystore-backed DataStore + Tink (confirm). DataStore has no built-in encryption, so it is the non-secret store paired with Keystore/Tink. Refs: MASVS-STORAGE-1 · [DATASTORE] · [MASVS] |
+| STORAGE-1 | Sensitive data stored securely | Where tokens/PII actually live (plain `SharedPreferences`/files/Room = Fail, and external storage writes). Grade against the **current** recommended at-rest approach. **Verify at review time (protocol.md §13). `EncryptedSharedPreferences`/`security-crypto` is deprecated, so its use is a graded finding, not a pass**. The deprecation note points to platform APIs and direct use of Android Keystore, and DataStore encrypted with Tink under a Keystore key fits that (confirm). Plain DataStore does not encrypt. DataStore 1.3.0 adds `AeadSerializer` in the `datastore-tink` artifact. Refs: MASVS-STORAGE-1 · [DATASTORE] · [MASVS] |
 | STORAGE-2 | No sensitive-data leakage | `android:allowBackup` + `data_extraction_rules.xml`/`fullBackupContent`, `Log.*`/`Timber`/`println` with sensitive vars, `FLAG_SECURE` on sensitive screens, and **in-memory residency of secrets**. PIN/password/key material held in an immutable `String` stays in the heap until GC and is recoverable from a dump. The target is `CharArray`/`ByteArray` zero-filled in a `finally` immediately after use. Grade the **whole path** (input field → repository → crypto call), not one variable. Where a Compose `TextField`/`String` boundary makes end-to-end wiping impossible, grade the **residency window** and say so. Never give a clean pass, and never propose a fix that can't be built |
 | CRYPTO-1 | Strong, correctly-used crypto | `Cipher.getInstance` args (ECB/DES/RC4/NoPadding), MD5/SHA-1 for security, `Random()` vs `SecureRandom`, static IVs |
 | CRYPTO-2 | Sound key management | Hardcoded keys/secrets (BuildConfig, constants, high-entropy strings), `AndroidKeyStore` usage and `setUserAuthenticationRequired`. **A secret removed by this change is still in git history**, so the removal closes nothing by itself. Ask whether the credential was rotated (a Q until answered), and grade a committed secret that is still live as a B. Read the PR's own commits as well as the final diff, because a secret added in one commit and removed in the next still ships to everyone who clones the repository. Refs: MASVS-CRYPTO-2 · [MASVS] |
@@ -230,10 +231,10 @@ Pass/Fail/Partial/Unverified with `file:line` evidence.
 | AUTH-2 | Secure local authentication | `BiometricPrompt` bound to a `CryptoObject` (not a bare boolean callback), deprecated `FingerprintManager` and PIN hashing |
 | AUTH-3 | Extra auth for sensitive ops | Step-up auth before payments/credential changes. Trace one sensitive flow |
 | NETWORK-1 | All traffic secured | `android:usesCleartextTraffic` and `network_security_config.xml` (`cleartextTrafficPermitted`, user-cert trust anchors, debug-overrides) + manifest wiring. Reconcile vs hosts the app actually calls |
-| NETWORK-2 | Identity pinning (done safely) + request integrity for owned endpoints | **Grade in context. Pinning is optional defense-in-depth, not mandatory. Don't reward mere presence or punish mere absence.** _Present_ (`<pin-set>` / OkHttp `CertificatePinner`): verify it covers the **real hosts the app actually calls** (pinning hosts never called = Fail/theatre), has **at least 2 pins, normally on CA keys**, and that **a release can ship the next pin before the old one stops working** ([PINNING]). A `<pin-set expiration>` keeps old installs working but switches pinning off after its date, so treat that date as a release deadline. Pins fetched at runtime over an unpinned channel = Fail. An empty `checkServerTrusted` in a custom `X509TrustManager` = **Critical**. _Absent_: **not an automatic Fail**. [PINNING] says most apps should rely on default TLS validation and avoid pinning, because a pin mismatch locks out your own users. Also: are **money-movement / credential-change requests signed or attested beyond a bearer token**? Put the rotation plan (which CA keys are pinned, the backup pin, and the release that ships the next pin, per [PINNING]) in the finding's PR comment and `verify_fixed_when`. Refs: MASVS-NETWORK-2 · MASTG-KNOW-0015 · [PINNING] · [MASVS] |
+| NETWORK-2 | Identity pinning (done safely), plus the house check of request integrity for owned endpoints | **Grade in context. MASVS-NETWORK-2 and MAS-L2 list pinning for endpoints the developer controls, while [PINNING] advises most apps against it, so don't reward mere presence or punish mere absence.** _Present_ (`<pin-set>` / OkHttp `CertificatePinner`): verify it covers the **real hosts the app actually calls** (pinning hosts never called = Fail/theatre), has **at least 2 pins, normally on CA keys**, and that **a release can ship the next pin before the old one stops working** ([PINNING]). A `<pin-set expiration>` keeps old installs working but switches pinning off after its date, so treat that date as a release deadline. Pins fetched at runtime over an unpinned channel = Fail. An empty `checkServerTrusted` in a custom `X509TrustManager` = **Blocker**. _Absent_: **not an automatic Fail**. [PINNING] says most apps should rely on default TLS validation and avoid pinning, because a pin mismatch locks out your own users. Also: are **money-movement / credential-change requests signed or attested beyond a bearer token**? Put the rotation plan (which CA keys are pinned, the backup pin, and the release that ships the next pin, per [PINNING]) in the finding's PR comment and `verify_fixed_when`. Refs: MASVS-NETWORK-2 · MASTG-KNOW-0015 · [PINNING] · [MASVS] |
 | PLATFORM-1 | Secure IPC | `android:exported` on all components, provider exports, protecting `android:permission`, mutable `PendingIntent` without `FLAG_IMMUTABLE`, intent-redirection (`getIntent()` extras forwarded unvalidated) |
 | PLATFORM-2 | Secure WebViews | `setJavaScriptEnabled`, `addJavascriptInterface`, `setAllowFileAccess*`/`UniversalAccess`, `loadUrl` with untrusted input, `setWebContentsDebuggingEnabled` in release |
-| PLATFORM-3 | Secure UI usage | **Keyboard cache:** Compose `KeyboardOptions(keyboardType = KeyboardType.Password/NumberPassword, autoCorrectEnabled = false)` and View `InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS` / `IME_FLAG_NO_PERSONALIZED_LEARNING`. Name the sensitive fields you checked and their actual state. **Overlay / tapjacking:** `filterTouchesWhenObscured` **and** `Window.setHideOverlayWindows(true)` (API 31+) on windows rendering balances/OTP/PIN. Sensitive data in `AndroidManifest` task snapshots. Screen capture lives in STORAGE-2 (`FLAG_SECURE`), so cross-reference rather than re-checking |
+| PLATFORM-3 | Secure UI usage | **Keyboard cache:** Compose `KeyboardOptions(keyboardType = KeyboardType.Password/NumberPassword, autoCorrectEnabled = false)` and View `InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS` / `IME_FLAG_NO_PERSONALIZED_LEARNING`. Name the sensitive fields you checked and their actual state. **Overlay / tapjacking:** `filterTouchesWhenObscured` **and** `Window.setHideOverlayWindows(true)` (API 31+, needs the `HIDE_OVERLAY_WINDOWS` permission) on windows rendering balances/OTP/PIN. Sensitive data in `AndroidManifest` task snapshots. Screen capture lives in STORAGE-2 (`FLAG_SECURE`), so cross-reference rather than re-checking |
 | CODE-1 | Up-to-date platform version | `minSdk`/`targetSdk`. **Look up the current Play target-API requirement + effective date at review time (protocol.md §13), don't assert from memory**. Grade `targetSdk` below it as a **hard Play-update gate** (dated finding, e.g. "targetSdk N required for Play updates from <date>"), not merely "behind". **Also look up the other release rules in force on [PLAY-DEADLINES]**, such as policy declarations, because target API is only one of them. When the change raises `targetSdk`, read that version's behaviour-changes page. From target 37, certificate transparency is on by default and local network access needs the `ACCESS_LOCAL_NETWORK` runtime permission ([ANDROID-17]). Feeds currency findings |
 | CODE-2 | Enforced app updates / incident response | In-app update / **force-update** mechanism, and a remote **feature kill-switch** for production incident response (remote-config-gated). For a regulated/fintech app treat absence as a graded finding, and check the mechanism is wired, not just declared. A **certificate-pinning kill-switch** is a specific case of this (see NETWORK-2). It must be **signed/authenticated** (an unauthenticated toggle is a one-switch bypass) and fail back to default PKI trust + CT, never to disabled TLS validation. **Every flag the mechanism publishes needs a consumer.** When the change adds or renames a remote-config flag, grep for a read of it. A flag that is published and read by nothing is worse than an absent one, because an incident responder will reach for it and nothing will happen, so grade it as an M. The same check applies to a maintenance screen or a re-consent version the change adds. |
 | CODE-3 | No known-vulnerable components | **Grade the resolved graph, not the declared one** when the change adds or bumps a dependency. Compare `./gradlew :<app>:dependencies --configuration <variant>RuntimeClasspath` before and after, because CVEs arrive mostly through transitive versions the catalog never names. Check the changed coordinates against [OSV], with `osv-scanner` or the OSV `querybatch` API and `pkg:maven/<group>/<artifact>@<version>` purls. **Grade reachability, not the raw list:** a CVE in a code path the app never calls is a currency note, not a vulnerability. A change that adds an **unmanaged** dependency, such as a committed `libs/*.aar` or `*.jar`, a private or vendored Maven repository in `settings.gradle*` or a `force`/`substitute` rule, has no update path and no advisory feed. Grade it as an M at least and ask about its licence. Note whether SCA runs in CI (Renovate, Dependabot, dependency-check). Refs: MASVS-CODE-3 · [OSV] |
@@ -245,7 +246,7 @@ Pass/Fail/Partial/Unverified with `file:line` evidence.
 | PRIVACY-1 | Minimal data/resource access | `<uses-permission>` audit of dangerous permissions vs actual feature need, and `QUERY_ALL_PACKAGES` |
 | PRIVACY-2 | Prevent user identification | Device identifiers (`ANDROID_ID`, IMEI, MAC, ad ID) collection & linkage |
 | PRIVACY-3 | Transparency | Data-collection disclosure vs actual SDK behavior (analytics/marketing SDKs found in the dependency inventory) |
-| PRIVACY-4 | User data control | Deletion and opt-out paths for collected data, and in-app **account deletion** where accounts can be created. Google Play's User Data policy requires an in-app path and a web deletion URL, and it does not accept deactivating, freezing or closing a product as deletion. When the change touches account or profile flows, verify that deletion removes server-side data, not just the local session, and that any retention carve-out (credit reporting, AML) is disclosed. Refs: MASVS-PRIVACY-4 · [PLAY-USERDATA] |
+| PRIVACY-4 | User data control | Deletion and opt-out paths for collected data, and in-app **account deletion** where accounts can be created. Google Play's User Data policy requires an in-app path and a web deletion URL, and it does not accept deactivating, disabling or freezing an account as deletion. When the change touches account or profile flows, verify that deletion removes server-side data, not just the local session, and that any retention carve-out (credit reporting, AML) is disclosed. Refs: MASVS-PRIVACY-4 · [PLAY-USERDATA] |
 
 **Card data ([PCI-DSS]):** when the change displays, stores, logs or transmits cardholder data or
 sensitive authentication data, also load [`../pci-dss.md`](../pci-dss.md) and cite the PCI DSS
@@ -264,7 +265,7 @@ M8 Misconfiguration→PLATFORM-1/STORAGE-2 · M9 Data Storage→STORAGE-1/2 · M
 - **Accessibility ([A11Y]).** A static pass
   can't replace TalkBack, but grade these against the code (a regulated/finance app faces WCAG-grade
   expectations). **Touch targets:** interactive components ≥ 48dp / `Modifier.minimumInteractiveComponentSize()`
-  (flag icon-only buttons without it). **`contentDescription` contract:** non-null on meaningful
+  (flag custom icon-only clickables without it. Material components set the minimum size themselves). **`contentDescription` contract:** non-null on meaningful
   icons/images, `null` only for decorative (quote the ratio + offenders on clickable elements).
   **Semantics:** `Role` + `stateDescription` on toggleable/selectable, `mergeDescendants`/
   `clearAndSetSemantics` on composite rows, `heading()`/`paneTitle` for structure, `onClickLabel` on
@@ -347,7 +348,7 @@ The sentence each key rests on, and the date it was last confirmed on the live p
 | [COROUTINES] | https://developer.android.com/kotlin/coroutines/coroutines-best-practices. Main-safety is the data layer's job. Inject dispatchers, and avoid GlobalScope/hardcoded Dispatchers |
 | [BANES-STABILITY] | https://chrisbanes.me/posts/composable-metrics/ |
 | [PLAY-INTEGRITY] | https://developer.android.com/google/play/integrity/overview, device/app/account integrity verdicts (replaces the decommissioned SafetyNet Attestation). Enforce server-side |
-| [DATASTORE] | https://developer.android.com/topic/libraries/architecture/datastore, modern replacement for SharedPreferences. It has **no built-in encryption**, so pair with Android Keystore/Tink for secrets (STORAGE-1) |
+| [DATASTORE] | https://developer.android.com/topic/libraries/architecture/datastore, modern replacement for SharedPreferences. Plain DataStore does not encrypt, so encrypt secrets with `datastore-tink` (1.3.0 and later, see the [release notes](https://developer.android.com/jetpack/androidx/releases/datastore)) under a Keystore key (STORAGE-1) |
 | [MASVS] | https://mas.owasp.org/MASVS/ (v2.1.0) |
 | [MASTG] | https://mas.owasp.org/MASTG/ (cite the version shown on the site at review time), incl. MASTG-KNOW-0015 (cert pinning), MASTG-TEST-0244 (missing pinning, Android) |
 | [PINNING] | https://cheatsheetseries.owasp.org/cheatsheets/Pinning_Cheat_Sheet.html, OWASP Pinning Cheat Sheet (when not to pin, at least 2 public-key pins, CA key or leaf key, rotation through a store release) |
