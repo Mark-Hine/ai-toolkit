@@ -309,7 +309,8 @@ Then (local mode) tell the user the verdict, the blockers in one line each, the 
 ## Phase 7: Post *(local mode, only when the user asks)*
 
 Post through a route in [`references/posting.md`](references/posting.md). Before anything is sent,
-confirm the PR head still equals `scope.source_head`, run a dry run and show the user the bodies.
+run a dry run and show the user the bodies. The poster refuses a PR whose latest commit isn't
+`scope.source_head`. When you post through a connector instead, confirm that yourself.
 Run the poster from the reviewed checkout, because it checks every citation at `scope.source_head`
 before it sends anything.
 Cast no vote unless the user asks for one, because the vote lands under their name. Blockers,

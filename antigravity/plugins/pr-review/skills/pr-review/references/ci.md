@@ -29,7 +29,9 @@ artifacts to the staging directory, and lets the pipeline post the findings JSON
   `--host azure` or `--host github`. The poster checks every citation against the commit in
   `scope.source_head` first, so the posting step runs in the job that holds the checkout. A job
   without one passes `--skip-citation-check`. It then re-runs the claims in findings.json and checks
-  each excerpt against its `excerpt_source`, and posts nothing while either fails. A CI checkout
+  each excerpt against its `excerpt_source`, and posts nothing while either fails. It also posts
+  nothing when a newer commit has reached the PR since the review, and leaves the PR to the run for
+  that commit. A CI checkout
   discards the `posted` IDs the poster writes back, so do not pass `--no-footers` in CI unless the
   pipeline keeps that findings.json for the next run. It creates an anchored thread at `file:line` for each Blocker,
   Question and Major, one summary comment that also lists the nits, and a reviewer vote. Re-runs

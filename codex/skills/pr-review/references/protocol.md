@@ -177,6 +177,8 @@ Triggered when a prior review deliverable exists for this PR and the head moved.
    Both have been wanted at different times. Don't guess. In CI mode (§24) don't ask. Default to
    the addendum plus thread updates.
 5. Never renumber existing finding IDs, because they may already be quoted in PR comments and tickets.
+   Keep a posted finding's title too, because the poster compares it before it updates the thread. A
+   new finding takes the next free number, also in a fresh review of a PR that has comments already.
 
 ## 11. Register cross-reference discipline
 

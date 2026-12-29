@@ -40,7 +40,8 @@ CI posting is in [`ci.md`](ci.md). Every route posts the same content, because e
   doesn't make the author click through them.
 - **A footer marker** such as `_pr-review M1 · see the review summary on this PR for every finding_`
   ends every body. Re-runs find their threads by it, so a re-review updates threads instead of
-  duplicating them. The poster also recognises the older `[pr-review:M1]` marker.
+  duplicating them. The poster also recognises the older `[pr-review:M1]` marker. Only a comment
+  that ends with the footer counts, so a comment that quotes or mentions one is left alone.
 - **Thread IDs written back.** A live run records the thread it posted for each finding, and the
   summary, in findings.json under `posted`. It writes them even when a later call fails, such as
   a refused vote, and replaces the file in one step. A re-run on the same host and PR finds its
@@ -49,11 +50,16 @@ CI posting is in [`ci.md`](ci.md). Every route posts the same content, because e
 
 ## Before posting
 
-1. Confirm the PR head hasn't moved. `git ls-remote origin <source branch>` must print
-   `scope.source_head`. If it moved, re-review first (Phase R).
+1. Let the poster check the PR. It reads the PR's latest commit first and posts nothing, vote
+   included, unless that commit is `scope.source_head`. When it refuses, check the PR number. If the
+   number is right the branch moved, so re-review first (Phase R). `--emit-threads` and a dry run
+   without a token cannot read the PR, so there confirm it yourself: `git ls-remote origin
+   <source branch>` must print `scope.source_head`.
 2. Run the poster with `--dry-run --no-vote` and show the user the bodies. With a token present,
    the dry run reads the live threads, so it also shows what a re-run would update. It prints an
-   `ANCHOR` line for each thread it would create, so show those too.
+   `ANCHOR` line for each thread it would create, so show those too. It refuses a finding whose ID
+   the PR already uses for a finding with another title. Give a new finding an ID the PR doesn't
+   use, and keep the posted title when it is the same finding.
 3. Post only after the user confirms.
 
 The poster picks the host from `--host`, then `scope.host` in findings.json, then the CI
@@ -167,7 +173,7 @@ carries a finding the document lacks.
    image becomes an image of a page attachment, shown outside the expand so the reader sees it
    without opening anything. Heading anchors keep the At a glance links working.
 2. Set `CONFLUENCE_BASE_URL` (for example `https://<site>.atlassian.net/wiki`), `CONFLUENCE_EMAIL`
-   and `CONFLUENCE_TOKEN` in the same command, or pass `--token-file`, as for the PR tokens below.
+   and `CONFLUENCE_TOKEN` in the environment, or pass `--token-file`, as for the PR tokens below.
 3. Create the page with `render_confluence.py publish <review>.xhtml --title "<title>"
    --space-id <id> --parent-id <page or folder id>`. The script sets the page to full width.
    `publish` then uploads every image the page references from the `pr-review-evidence/` folder
@@ -184,5 +190,6 @@ carries a finding the document lacks.
 ## Tokens
 
 Never put a token in a prompt, a command the session echoes, the findings JSON or the review
-document. Pass it in an environment variable set in the same command, or in a file named with
-`--token-file`. The poster reads the file and never prints the token.
+document. Pass it in an environment variable that is already set, or one the command fills from a
+tool such as `az account get-access-token`, or in a file named with `--token-file`. The poster reads
+the file and never prints the token.

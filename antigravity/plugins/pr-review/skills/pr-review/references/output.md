@@ -121,7 +121,7 @@ Per finding:
 
 | Field | Values / notes |
 |---|---|
-| `id` | `B1…`/`Q1…`/`M1…`/`N1…`, **stable forever** and never renumbered across re-reviews (protocol.md §10) |
+| `id` | `B1…`/`Q1…`/`M1…`/`N1…`, unique in the file, **stable forever** and never renumbered across re-reviews (protocol.md §10). The poster refuses an ID the PR already uses for a finding with another title |
 | `severity` | `blocker` \| `question` \| `major` \| `nit` |
 | `file`, `line` | the **causal site**, source-side at the pinned SHA (protocol.md §17) |
 | `symptom_sites` | other `file:line` manifestations, or an empty array when none. Posted as the thread's **Also at** line |

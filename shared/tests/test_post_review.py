@@ -71,10 +71,28 @@ class BodyTest(unittest.TestCase):
     def test_markers_new_and_legacy(self):
         self.assertEqual('M1', post_review.marker_of('_pr-review M1 · see the review summary_'))
         self.assertEqual('summary', post_review.marker_of('_pr-review summary_'))
-        self.assertEqual('B2', post_review.marker_of('old text [pr-review:B2]'))
+        self.assertEqual('B2', post_review.marker_of('old text\n\n[pr-review:B2]'))
+        self.assertEqual('B2', post_review.marker_of('Verified fixed at `abc` (criterion met). [pr-review:B2]'))
         self.assertIsNone(post_review.marker_of('mentions M1 but no marker'))
         by = post_review.index_threads([thread(1, ACTIVE, ['[pr-review:M1]']), thread(2, ACTIVE, ['_pr-review N1_'])])
         self.assertEqual({'M1', 'N1'}, set(by))
+
+    def test_a_comment_that_only_mentions_a_marker_is_not_the_posters(self):
+        footer = post_review.FOOTER.format(id='M1')
+        for comment in ('I replied under pr-review M1 already', 'See the pr-review summary for the list.',
+                        f'> {footer}', f'> **Major** · **M1**: x\n>\n> {footer}\n\nI disagree with this one.',
+                        f'{footer}\n\nWhat does this line mean?', 'Same as _pr-review M1_', 'old text [pr-review:M1]',
+                        'As [pr-review:M1] says, the cache is stale'):
+            with self.subTest(comment=comment):
+                self.assertIsNone(post_review.marker_of(comment))
+        # Every form the poster writes is still found, including its status replies.
+        for comment in (f'text\n\n{footer}', f'text\r\n\r\n{footer}\n', '_pr-review M1_',
+                        'Marked regressed at `abc`. Left as the reviewer disposed it. _pr-review M1_',
+                        'Still open at `abc`, re-verified against its criterion. _pr-review M1_',
+                        'Regressed at `abc`. The fix no longer holds. _pr-review M1_',
+                        'Retracted. This finding was wrong, see the review document for the correction. _pr-review M1_'):
+            with self.subTest(comment=comment):
+                self.assertEqual('M1', post_review.marker_of(comment))
 
     def test_summary_carries_scope_legend_index_nits_and_credit(self):
         d = doc(finding('M1', 'major'), finding('N1', 'nit'), verdict='approve_with_comments', commits=1, files=28)
@@ -137,6 +155,11 @@ class ValidateTest(unittest.TestCase):
     def test_unknown_severity_and_status(self):
         problems = post_review.validate(doc(finding('X1', 'minor'), finding('X2', 'nit', 'untouched')))
         self.assertEqual(2, len(problems))
+
+    def test_an_id_used_twice_is_rejected(self):
+        problems = post_review.validate(doc(finding('M1', 'major'), finding('N1', 'nit'), finding('M1', 'major'),
+                                            verdict='approve_with_comments'))
+        self.assertEqual(['M1: used by 2 findings. Every finding needs its own ID'], problems)
 
     def test_gating_blocker_needs_request_changes(self):
         self.assertTrue(post_review.validate(doc(finding('B1', 'blocker', 'regressed'), verdict='approve')))
@@ -251,6 +274,13 @@ class AzureAdapterTest(unittest.TestCase):
         ado, _ = self.make([{'id': 41, 'status': 'active', 'comments': [{'content': 'summary'}]}])
         self.assertEqual(41, ado.upsert_summary('summary', None))
         self.assertEqual(8, ado.upsert_summary('summary', {'id': 8}))
+
+    def test_live_head_is_the_source_commit_of_the_pr(self):
+        ado, _ = self.make([{'lastMergeSourceCommit': {'commitId': 'f5c5'}, 'lastMergeTargetCommit': {'commitId': '428c'}}])
+        self.assertEqual('f5c5', ado.live_head())
+        self.assertTrue(ado.http.calls[0][1].endswith('/pullRequests/5?api-version=7.1'))
+        for unread in (None, {}, {'lastMergeSourceCommit': None}):
+            self.assertIsNone(self.make([unread])[0].live_head())
 
     def test_vote_values(self):
         ado, _ = self.make([{'authenticatedUser': {'id': 'me'}}, {}])
@@ -501,6 +531,19 @@ class GitHubAdapterTest(unittest.TestCase):
         gh.set_status({'id': 'T1'}, 'active')
         self.assertIn('resolveReviewThread', gh.http.calls[0][2]['query'])
         self.assertIn('unresolveReviewThread', gh.http.calls[1][2]['query'])
+
+    def test_live_head_is_the_head_sha_of_the_pr(self):
+        gh = self.make([{'head': {'sha': 'f5c5'}, 'base': {'sha': '428c'}}])
+        self.assertEqual('f5c5', gh.live_head())
+        self.assertTrue(gh.http.calls[0][1].endswith('/repos/o/r/pulls/3'))
+        self.assertIsNone(self.make([None]).live_head())
+
+    def test_a_colleagues_comment_is_not_edited_as_the_summary(self):
+        gh = self.make([[{'id': 1, 'body': 'The pr-review summary below misses the cache change.'},
+                         {'id': 2, 'body': '> _pr-review summary_\n\nThanks'},
+                         {'id': 3, 'body': 'old\n_pr-review summary_'}], {}])
+        gh.upsert_summary('new', None)
+        self.assertTrue(gh.http.calls[1][1].endswith('/issues/comments/3'))
 
     def test_summary_is_edited_in_place(self):
         gh = self.make([[{'id': 1, 'body': 'hello'}, {'id': 2, 'body': 'old\n_pr-review summary_'}], {}])
@@ -793,6 +836,10 @@ class StatefulHost:
 
     def __init__(self):
         self.threads_store, self.summary, self.sent = [], None, []
+        self.head, self.votes = 'abc123def4567', []
+
+    def live_head(self):
+        return self.head
 
     def threads(self):
         return [dict(t, comments=list(t['comments'])) for t in self.threads_store]
@@ -817,7 +864,7 @@ class StatefulHost:
         return 'S1'
 
     def vote(self, neutral):
-        pass
+        self.votes.append(neutral)
 
 
 def flags(**extra):
@@ -933,6 +980,66 @@ class PosterFlagTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.post_live(host)
         self.assertEqual({'M1': 100, 'summary': 'S1'}, self.left['posted']['threads'])
+
+    def test_nothing_is_posted_when_the_pr_is_not_at_the_reviewed_commit(self):
+        for head, reason in (('f' * 40, 'PR 7 is at `ffffffffffff`, but this review covers `abc123def456`'),
+                             (None, "could not read the PR's latest commit")):
+            for extra in ([], ['--dry-run']) if head else ([],):
+                with self.subTest(head=head, extra=extra):
+                    host = StatefulHost()
+                    host.head = head
+                    with self.assertRaises(SystemExit) as stopped:
+                        self.post_live(host, extra)
+                    self.assertIn('nothing was posted', str(stopped.exception))
+                    self.assertIn(reason, str(stopped.exception))
+                    self.assertEqual(([], []), (host.sent, host.votes))
+                    self.assertNotIn('posted', self.left)
+
+    def test_a_review_that_names_no_commit_is_not_posted(self):
+        host = StatefulHost()
+        self.doc['scope']['source_head'] = ''
+        with self.assertRaises(SystemExit) as stopped:
+            self.post_live(host)
+        self.assertIn('scope.source_head', str(stopped.exception))
+        self.assertEqual(([], []), (host.sent, host.votes))
+
+    def test_a_short_or_upper_case_commit_still_matches(self):
+        for head in ('abc123def4567' + '0' * 27, 'ABC123DEF4567'):
+            with self.subTest(head=head):
+                host = StatefulHost()
+                host.head = head
+                self.post_live(host)
+                self.assertEqual(['approve_with_suggestions'], host.votes)
+
+    def test_a_new_finding_cannot_reuse_the_id_of_a_posted_one(self):
+        host = StatefulHost()
+        self.post_live(host)
+        before = (len(host.sent), len(host.votes), [list(t['comments']) for t in host.threads_store])
+        self.doc['findings'][0]['title'] = 'Another defect'
+        for recorded in ({}, {'posted': self.left['posted']}):
+            with self.subTest(recorded=recorded):
+                self.doc.pop('posted', None)
+                self.doc.update(recorded)
+                with self.assertRaises(SystemExit) as stopped:
+                    self.post_live(host)
+                self.assertIn('M1: the PR already has an M1 comment titled "M1"', str(stopped.exception))
+                self.assertEqual(before, (len(host.sent), len(host.votes), [list(t['comments']) for t in host.threads_store]))
+
+    def test_a_title_that_differs_only_in_form_is_the_same_finding(self):
+        host = StatefulHost()
+        self.doc['findings'][0]['title'] = 'Path /Users/someone/scratch/a.kt is  cached:'
+        self.post_live(host, ['--strip-local-paths'])
+        self.doc['findings'][0].update(title='path /Users/other/b/a.kt is cached.', status='fixed')
+        self.post_live(host)
+        self.assertEqual(1, len(host.threads_store))
+        self.assertIn('Verified fixed', host.threads_store[0]['comments'][-1])
+
+    def test_a_thread_with_no_readable_title_is_still_updated(self):
+        host = StatefulHost()
+        host.threads_store = [{'id': 100, 'status': ACTIVE, 'comments': ['Edited by hand\n\n_pr-review M1_'], 'url': None}]
+        self.doc['findings'][0]['status'] = 'fixed'
+        self.post_live(host)
+        self.assertIn('Verified fixed', host.threads_store[0]['comments'][-1])
 
     def test_a_dry_run_leaves_findings_json_as_it_was(self):
         self.post_live(StatefulHost(), ['--no-vote', '--dry-run'])
