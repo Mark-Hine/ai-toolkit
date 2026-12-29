@@ -26,6 +26,8 @@ edit_payload() { jq -nc --arg p "$1" '{tool_name:"Edit", tool_input:{file_path:$
 expect "push develop"            deny  "$(bash_payload 'git push origin develop')"
 expect "push main after cd"      deny  "$(bash_payload 'cd x && git push -u origin main')"
 expect "push HEAD:refs/heads/main" deny "$(bash_payload 'git push origin HEAD:refs/heads/main')"
+expect "monitor push"            deny  "$(bash_payload 'git push origin main' | jq -c '.tool_name="Monitor"')"
+expect "push after a message"    deny  "$(bash_payload $'git commit -m "$(cat <<\'EOF\'\nfix: 5" screens\nEOF\n)" && git push origin main')"
 expect "bare push"               deny  "$(bash_payload 'git push')"
 expect "push HEAD"               deny  "$(bash_payload 'git push origin HEAD')"
 expect "delete remote branch"    deny  "$(bash_payload 'git push origin --delete feature/old')"
