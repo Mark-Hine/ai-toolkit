@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources: inline
 ---
 
@@ -47,7 +47,7 @@ Cite the ASVS 5.0.0 chapter and requirement ID ([ASVS5]) and, for an endpoint, t
 
 | Area | ASVS 5.0.0 · API Top 10 | What to check in the delta |
 |---|---|---|
-| OAuth and OIDC flows | V10 OAuth and OIDC · API2 | Authorization code with PKCE (S256) where the client is public ([RFC7636]). `code_verifier` checked server-side against the stored challenge. Codes are single-use and short-lived. `state` and `nonce` are bound to the request. `redirect_uri` is matched exactly against a registered value, never by prefix or regex ([RFC9700]). Client authentication for confidential clients. |
+| OAuth and OIDC flows | V10 OAuth and OIDC · API2 | Authorization code with PKCE (S256) where the client is public ([RFC7636]). `code_verifier` checked server-side against the stored challenge. Codes are single-use and short-lived. `state` and `nonce` are bound to the request. `redirect_uri` is matched exactly against a registered value, never by prefix or regex, except the port of a native app's localhost redirect ([RFC9700]). Client authentication for confidential clients. |
 | Tokens | V9 Self-contained Tokens · API2 | JWT and JWE algorithms are pinned server-side, never taken from the token header. `aud`, `iss` and `exp` are validated. Keys come from a secret store or KMS, not `application.yml` or the repo. Refresh rotation and revocation behave as documented. |
 | Identity-provider calls | V6 Authentication · API2 | Parameters the provider documents as required for a mode are passed on every flow that mode affects, including login, refresh and logout. Cite the provider's own API reference for the requirement. Provider error types map to distinct client errors instead of collapsing into one 401. ID tokens are validated per [OIDC-CORE] where the service consumes them. |
 | Authorisation | V8 Authorization · API1, API3, API5 | Every new endpoint enforces who may call it and for which object. Identifiers taken from the path or body are checked against the caller, not trusted. |
@@ -58,14 +58,14 @@ Cite the ASVS 5.0.0 chapter and requirement ID ([ASVS5]) and, for an endpoint, t
 | Logging | V16 Security Logging and Error Handling | No tokens, codes, verifiers, passwords, device secrets or PII in log lines, including Feign `loggerLevel: full` and request-logging filters ([LOGGING-CS]). Log values that come from callers are sanitised against CR/LF injection. |
 | Dependencies | V15 Secure Coding and Architecture · API9 | New libraries, and version bumps with their provenance. An API that is deprecated or retired and still routed is an API9 inventory question. |
 
-[ORACLE-SECCODE] backs Java-specific points such as deserialisation, `SecureRandom` against `Random`, and immutable handling of secrets.
+[ORACLE-SECCODE] backs Java-specific points such as deserialisation, and keeping secrets out of logs and exceptions. It asks you to consider purging highly sensitive information from memory after use, and names the costs. Tokens, codes and other values that must not be guessable come from `SecureRandom`, never `Random` (ASVS 5.0.0 11.5.1).
 
 ## Spring Security configuration
 
 Graded against [SEC-OAUTH2] and the Spring Security reference for the pinned line.
 
 - **Filter chain matchers.** Read every `SecurityFilterChain` bean the delta touches. A new endpoint must fall under a matcher that authenticates it. A broad `permitAll()` pattern, or a matcher order where a general rule shadows a specific one, is Major, and a Blocker once verified to expose an authenticated resource.
-- **Method security ([METHOD-SECURITY]).** `@PreAuthorize` does nothing without `@EnableMethodSecurity`, and `@Secured` also needs `securedEnabled = true` on it. The older `@EnableGlobalMethodSecurity` turns on neither by default. Confirm the matching setting before counting an annotation as a control.
+- **Method security ([METHOD-SECURITY]).** `@PreAuthorize` does nothing unless method security is enabled, normally by `@EnableMethodSecurity`, and `@Secured` also needs `securedEnabled = true`. The older `@EnableGlobalMethodSecurity` turns on neither by default. Confirm the matching setting before counting an annotation as a control.
 - **CSRF.** Disabling CSRF is correct for a stateless bearer-token API and wrong for any cookie-authenticated endpoint. Check which kind the delta adds.
 - **CORS.** `allowCredentials(true)` with a wildcard origin or origin pattern is a finding. Allowed origins come from configuration per environment.
 
@@ -86,7 +86,7 @@ This is where the pack expresses protocol.md §16. The class that performs block
 
 ## Outbound calls (Feign and HTTP clients)
 
-- **Timeouts ([OPENFEIGN]).** Set `connectTimeout` and `readTimeout` per Feign client or in `default`. `RestTemplate`, `RestClient` and `WebClient` have no default read timeout, so a new one without explicit timeouts can hang a request thread indefinitely. Spring Framework 7.1 deprecates `RestTemplate` in favour of `RestClient` ([REST-TEMPLATE]). State the effective timeout for the pinned version.
+- **Timeouts ([OPENFEIGN]).** Set `connectTimeout` and `readTimeout` per Feign client or in `default`. `RestTemplate`, `RestClient` and `WebClient` mostly have no default read timeout (the Jetty request factory sets 10 seconds, and so does the Reactor one when it builds its own client), so a new one without explicit timeouts can hang a request thread indefinitely. Spring Framework 7.1 deprecates `RestTemplate` in favour of `RestClient` ([REST-TEMPLATE]). State the effective timeout for the pinned version.
 - **Retries.** Spring Cloud OpenFeign creates `Retryer.NEVER_RETRY` by default, which differs from plain Feign. A retry added in the delta must target idempotent calls only. Retrying a token exchange or a one-time code redemption is a Blocker once verified, because the second attempt fails or double-spends.
 - **Error decoding.** Without a custom `ErrorDecoder`, every non-2xx becomes a `FeignException` and usually a 500 upstream. A new call path needs a decision about which upstream statuses pass through.
 - **Overloads.** Two Feign methods on the same path with different parameters must produce the intended request. Check the query and body the new overload actually sends.
