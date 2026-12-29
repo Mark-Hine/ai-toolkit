@@ -21,8 +21,8 @@ def install_env(temp, home):
                 PATH=str(binaries) + os.pathsep + os.environ['PATH'])
 
 
-def run_install(env):
-    subprocess.run(['bash', str(ROOT / 'claude/install.sh')], env=env, check=True, capture_output=True, text=True)
+def run_install(env, check=True):
+    return subprocess.run(['bash', str(ROOT / 'claude/install.sh')], env=env, check=check, capture_output=True, text=True)
 
 
 @unittest.skipUnless(shutil.which('jq'), 'Claude installer requires jq')
@@ -71,6 +71,69 @@ class InstallTests(unittest.TestCase):
                 snippet = json.loads((ROOT / 'claude/home/settings.snippet.json').read_text())
                 managed = snippet['hooks']['UserPromptSubmit'][0]['hooks'][0]['command']
                 self.assertEqual(sorted(commands), sorted([managed, personal['command']]))
+
+    def isolated(self):
+        temp = tempfile.TemporaryDirectory(prefix='claude install ')
+        self.addCleanup(temp.cleanup)
+        home = Path(temp.name) / 'config'
+        home.mkdir()
+        return Path(temp.name), home, install_env(temp.name, home)
+
+    def test_unreadable_settings_stop_the_install_before_anything_changes(self):
+        for text in ('{"model": "mine",}', '["not", "an", "object"]'):
+            with self.subTest(text=text):
+                _, home, env = self.isolated()
+                (home / 'settings.json').write_text(text)
+                result = run_install(env, check=False)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn('settings.json', result.stderr)
+                self.assertNotIn('Done.', result.stdout)
+                self.assertEqual(text, (home / 'settings.json').read_text())
+                self.assertEqual(['settings.json'], sorted(p.name for p in home.iterdir()))
+
+    def test_an_empty_settings_file_counts_as_no_settings(self):
+        _, home, env = self.isolated()
+        (home / 'settings.json').write_text('')
+        run_install(env)
+        self.assertIn('hooks', json.loads((home / 'settings.json').read_text()))
+
+    def test_settings_keep_their_permissions_and_their_link(self):
+        temp, home, env = self.isolated()
+        real = temp / 'dotfiles-settings.json'
+        real.write_text('{"model": "mine"}')
+        real.chmod(0o600)
+        (home / 'settings.json').symlink_to(real)
+        for _ in range(2):
+            run_install(env)
+            self.assertTrue((home / 'settings.json').is_symlink())
+            self.assertEqual(0o600, real.stat().st_mode & 0o777)
+            self.assertEqual('mine', json.loads(real.read_text())['model'])
+            self.assertIn('hooks', json.loads(real.read_text()))
+        for copy in home.glob('settings.json.bak.*'):
+            self.assertEqual(0o600, copy.stat().st_mode & 0o777)
+        self.assertEqual([], list(home.glob('settings.json.tmp*')))
+
+    def test_a_personal_link_is_backed_up_once_and_our_own_is_not(self):
+        temp, home, env = self.isolated()
+        personal = temp / 'my-claude.md'
+        personal.write_text('Mine.')
+        (home / 'CLAUDE.md').symlink_to(personal)
+        for _ in range(2):
+            run_install(env)
+            self.assertEqual((home / 'CLAUDE.md').resolve(), ROOT / 'claude/home/CLAUDE.md')
+            backups = list(home.glob('CLAUDE.md.bak.*'))
+            self.assertEqual(1, len(backups))
+            self.assertEqual(personal.resolve(), backups[0].resolve())
+        self.assertEqual([], list((home / 'rules').glob('*.bak.*')))
+
+    def test_the_wide_git_diff_permission_is_replaced(self):
+        _, home, env = self.isolated()
+        (home / 'settings.json').write_text('{"permissions": {"allow": ["Bash(git diff*)", "Bash(mine *)"]}}')
+        run_install(env)
+        allow = json.loads((home / 'settings.json').read_text())['permissions']['allow']
+        self.assertNotIn('Bash(git diff*)', allow)
+        self.assertIn('Bash(git diff *)', allow)
+        self.assertIn('Bash(mine *)', allow)
 
 
 if __name__ == '__main__':

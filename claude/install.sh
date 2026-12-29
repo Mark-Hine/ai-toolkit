@@ -10,10 +10,17 @@ CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 MARKET="${MARKETPLACE_SOURCE:-$REPO_ROOT}"
 PLUGINS=(guard-kit android-kit ios-kit web-kit pr-review design-kit toolkit)
 for bin in claude git jq; do command -v "$bin" >/dev/null || { echo "missing: $bin"; exit 1; }; done
+
+# Check the settings before anything changes, because a file jq cannot read cannot be merged either.
+S="$CFG/settings.json"
+if [ -s "$S" ] && ! jq -es 'length == 1 and (.[0] | type == "object")' "$S" >/dev/null; then
+  echo "FAILED: $S is not a valid JSON object, so nothing was installed. Fix the file and run this again." >&2
+  exit 1
+fi
 mkdir -p "$CFG/rules"
 
-link() { # link <src> <dst>
-  if [ -e "$2" ] && [ ! -L "$2" ]; then mv "$2" "$2.bak.$(date +%s)"; echo "backed up $2"; fi
+link() { # link <src> <dst>. Backs up a file, a folder or a link that points somewhere else.
+  if { [ -e "$2" ] || [ -L "$2" ]; } && [ "$(readlink "$2" || true)" != "$1" ]; then mv "$2" "$2.bak.$(date +%s)"; echo "backed up $2"; fi
   ln -sfn "$1" "$2"; echo "linked $2"
 }
 link "$HERE/home/CLAUDE.md" "$CFG/CLAUDE.md"
@@ -28,16 +35,19 @@ link "$HERE/home/rules/web" "$CFG/rules/web"
 [ -f "$CFG/machine.md" ] || { cp "$HERE/home/machine.md.example" "$CFG/machine.md"; echo "created $CFG/machine.md (edit it)"; }
 
 # Merge settings: existing keys win for scalars; permissions.allow is unioned; hooks and skillOverrides merged.
+# "Bash(git diff*)" is dropped, because it also allowed `git difftool`, which can run any program.
 # An existing hook is replaced when it is one the snippet manages: same command, a statusMessage starting
 # "ai-toolkit: ", or the style echo from before that marker existed. So a reworded hook never runs twice.
 # includeCoAuthoredBy is deprecated in favour of attribution and is dropped when attribution is present.
-S="$CFG/settings.json"; [ -f "$S" ] || echo '{}' > "$S"
-cp "$S" "$S.bak.$(date +%s)"
-jq -s '
+[ -s "$S" ] || echo '{}' > "$S"
+cp -p "$S" "$S.bak.$(date +%s)"
+MERGED="$(mktemp "$S.tmp.XXXXXX")"
+trap 'rm -f "$MERGED"' EXIT
+if ! jq -s '
   .[0] as $cur | .[1] as $new |
   [$new.hooks[]? | .[]? | .hooks[]? | .command] as $managed_commands |
   $new * $cur
-  | .permissions.allow = ((($cur.permissions.allow // []) + ($new.permissions.allow // [])) | unique)
+  | .permissions.allow = ((($cur.permissions.allow // []) + ($new.permissions.allow // [])) - ["Bash(git diff*)"] | unique)
   | .skillOverrides = (($new.skillOverrides // {}) + ($cur.skillOverrides // {}))
   | if .attribution then del(.includeCoAuthoredBy) else . end
   | .hooks = (reduce (((($cur.hooks // {}) | keys) + (($new.hooks // {}) | keys)) | unique)[] as $event ({};
@@ -50,7 +60,11 @@ jq -s '
           | select(.hooks | length > 0)),
         ($new.hooks[$event] // [])[]
       ] | unique)))
-' "$S" "$HERE/home/settings.snippet.json" > "$S.tmp" && mv "$S.tmp" "$S"
+' "$S" "$HERE/home/settings.snippet.json" > "$MERGED"; then
+  echo "FAILED: could not merge the settings snippet. $S is unchanged." >&2
+  exit 1
+fi
+cat "$MERGED" > "$S" # Writing through the file keeps its permissions, and its link when it is one.
 echo "merged settings into $S"
 
 # Marketplace: add once, update afterwards. Never remove a marketplace that points somewhere else.
