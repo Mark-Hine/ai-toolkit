@@ -30,6 +30,16 @@ SETUP_REASON = ('Verifier agents do not run git or dependency installers. '
 # The calling session owns the build on the device, so the android verifier names the playbook that does it.
 INSTALL_REASON = ('Verifier agents do not install, uninstall or launch builds. The calling session builds, installs and '
                   'launches the app with the android-kit run-app playbook, then passes the device serial and application id.')
+SEARCH_REASON = ('Specialist searches use one grep or rg command with ordinary search options. Quote the pattern, and '
+                 'leave out pipes, chaining, redirection and substitution.')
+# Claude Code runs ugrep as grep. Its --filter, --pager and --view options run a command and --save-config writes a
+# file, so grep takes only the options listed here and an abbreviated or unknown option is refused.
+GREP_FLAGS = 'acEFGhHiIlLnoPqrRsvwx'
+GREP_LONG_OPTIONS = {'--after-context', '--before-context', '--color', '--context', '--count', '--exclude',
+                     '--exclude-dir', '--extended-regexp', '--files-with-matches', '--files-without-match',
+                     '--fixed-strings', '--ignore-case', '--include', '--invert-match', '--line-number',
+                     '--max-count', '--no-filename', '--only-matching', '--perl-regexp', '--quiet', '--recursive',
+                     '--regexp', '--with-filename', '--word-regexp'}
 ANDROID_BINARIES = {'android', 'adb'}
 SHELL_TOOLS = {'Bash', 'shell', 'shell_command', 'exec_command', 'run_command'}
 EDIT_TOOLS = {'apply_patch', 'Edit', 'Write', 'NotebookEdit',
@@ -238,6 +248,66 @@ def shell_reason(command):
                     return reason
                 break
     return None
+
+
+def unquoted(command):
+    """The command with literal text masked as %, keeping what the shell still expands inside double quotes."""
+    def mask(match):
+        text = match[0]
+        if text[0] == '\\':
+            return '%' if text[1] in ' \t()' else text
+        if text[0] == '$':  # $'...' and $"..." follow other quoting rules, so they count as substitution.
+            return '`'
+        if text[0] == "'":
+            return re.sub(r'[^\n]', '%', text[1:-1])
+        # A $ that no name or special parameter follows is literal, as at the end of a search pattern.
+        return re.sub(r'(\$\(|[`\n])|[;&|<>(){}\s]|\$(?![\w{@*#?$!+=~^-])', lambda char: char[1] or '%', text[1:-1])
+    return re.sub(r"""\\.|\$['"]|'[^']*'|"(?:\\.|[^"\\])*\"""", mask, command, flags=re.S)
+
+
+def hidden_syntax(masked):
+    """Whether unquoted text can run another command or build an argument that the token checks never see."""
+    # In zsh, =(...) and a glob qualifier such as *(e:...:) run their text, so every unquoted bracket is refused.
+    if re.search(r'[;&|<>()`\n]', masked):
+        return True
+    # Braces and variables are fine in a word that starts with a plain character or $NAME/, because the shell cannot
+    # turn that word into an option. In any other word they could spell one, as in {--pre=x,y} or --p$X""re=x.
+    return bool(re.search(r'(?<!\S)(?![\w./~*]|\$\w+/)\S*[{$]', masked))
+
+
+def grep_allowed(args):
+    """Accept ordinary search options only. The pattern and paths are free text."""
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if arg == '--':
+            return True
+        if not arg.startswith('-'):
+            continue
+        if arg.startswith('--'):
+            if arg.split('=', 1)[0] not in GREP_LONG_OPTIONS:
+                return False
+            continue
+        cluster = re.fullmatch(r'-([%s]*)(?:([ABCm])(\d*)|(e)(.*))?' % GREP_FLAGS, arg, re.S)
+        if arg == '-' or not cluster:
+            return False
+        if cluster[2] and not cluster[3]:
+            if i == len(args) or not re.fullmatch(r'\d+', args[i]):
+                return False
+            i += 1
+        elif cluster[4] and not cluster[5]:
+            i += 1
+    return True
+
+
+def search_allowed(command, tokens):
+    """One local grep or rg. Quoted text may hold shell syntax, because no second shell reads it."""
+    # Braces are safe in a file filter, because every word they expand to is still a file filter.
+    masked = re.sub(r'(?<!\S)--(?:include|exclude|exclude-dir)=[^\s;&|<>()`]*', '', unquoted(command))
+    if hidden_syntax(masked):
+        return False
+    return grep_allowed(tokens[1:]) if tokens[0] == 'grep' else read_command(tokens)
 
 
 def read_command(tokens):
@@ -454,12 +524,15 @@ def web_command_allowed(tokens, research=False):
 def role_reason(role, command):
     if role not in SHELL_LIMITED_ROLES:
         return None
-    if re.search(r'[;&|<>`\n]|\$\(', command):
-        return 'Specialist agents use single commands without shell chaining, redirection or substitution.'
     try:
         tokens = shlex.split(command)
     except ValueError:
         return 'Specialist command could not be parsed.'
+    if tokens[:1] in (['grep'], ['rg']):
+        return None if search_allowed(command, tokens) else SEARCH_REASON
+    # Quoted syntax is refused too, because some of these commands, such as adb shell, pass text to a second shell.
+    if re.search(r'[;&|<>`\n]|\$\(', command) or hidden_syntax(unquoted(command)):
+        return 'Specialist agents use single commands without shell chaining, redirection or substitution.'
     if read_command(tokens):
         return None
     # The web verifier runs package-manager scripts, so its allowlist is checked before the setup message.
