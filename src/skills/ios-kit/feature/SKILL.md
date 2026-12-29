@@ -23,7 +23,7 @@ When the task names a spec folder with `requirements.md`, `design.md` and `tasks
    Ask `ios-researcher` only where guidance may have moved (navigation APIs, Liquid Glass, privacy manifests, deployment
    target behaviour, App Store requirements).
 4. {@plan_heading} Files to add or change, state model (one `enum State` per screen: `loading` / `loaded(...)` /
-   `error(...)`), where data code goes, DI wiring, test list, simulator checks. For UI changes, consult `{@invoke design-kit/standards}` (tiered design rules, screen states, accessibility). Follow the project's architecture rules. {@plan_gate}
+   `error(...)`, plus `empty` where the whole screen can be empty), where data code goes, DI wiring, test list, simulator checks. For UI changes, consult `{@invoke design-kit/standards}` (tiered design rules, screen states, accessibility). Follow the project's architecture rules. {@plan_gate}
 5. **Implement** in small steps, running the project's build command after each. New UI is SwiftUI inside the project's
    design-system package and tokens, following the design rules (IOS-1 colours, IOS-3 safe area, TYP-1 Dynamic Type, A11Y-4 targets), split into a stateless `XContent(state, actions)` with `#Preview` and a stateful
    `XScreen` that owns the `@MainActor` model and wires presentation. Loading runs in `.task`, never `Task {}` in `onAppear`.

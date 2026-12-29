@@ -17,7 +17,7 @@ paths:
 Canonical code and rationale: `android-standards` skill, `references/ui-events.md`.
 
 - **Screen state** is one `StateFlow<UiState>` where `UiState` is a sealed interface (`Loading` / `Loaded(...)` / `Error(...)`,
-  with `Error` itself sealed when there are distinct kinds). Update it synchronously with `MutableStateFlow.update {}`,
+  plus `Empty` where the whole screen can be empty, with `Error` itself sealed when there are distinct kinds). Update it synchronously with `MutableStateFlow.update {}`,
   never inside `launch` unless the update follows real async work.
 - **Navigation events** (go to screen, open URL, finish): per-screen sealed `XNavigationEvent` through
   `Channel(BUFFERED)` exposed via `receiveAsFlow()`, handled in an extracted `onXNavigationEvent(host…, event)` function

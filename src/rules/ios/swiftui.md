@@ -23,7 +23,7 @@ paths:
   `.environment(...)` at the root. Never copy model data into `@State` and sync by hand, and never create an
   `@ObservedObject`/model inline in `body`. Use `ObservableObject`/`@StateObject` only where the project's deployment target is below iOS 17.
 - Side effects run in `.task {}` / `.task(id:)` so they cancel with the view. No `Task {}` in `onAppear`, and no loading in a model's `init`.
-- One `enum State` per screen (`loading` / `empty` / `loaded(...)` / `error(...)`), with no `isLoading` + empty array sentinels.
+- One `enum State` per screen (`loading` / `loaded(...)` / `error(...)`, plus `empty` where the whole screen can be empty), with no `isLoading` + empty array sentinels.
 - Presentation and navigation are data: `NavigationStack(path:)` with typed routes, `navigationDestination(item:)`,
   `sheet(item:)`, and `alert(_:isPresented:presenting:actions:message:)` bound to an optional through a `Binding(isPresent:)` helper. The modifier resets the binding on dismiss. Rule `ui-events.md` covers one-shot events.
 - Lists: stable identity (`Identifiable` or an explicit stable `id`), never `id: \.self` on duplicable data or `UUID()` in `body`.
