@@ -81,7 +81,7 @@ class Installer(install_common.Installer):
         self.report()
         print('Installed Antigravity configuration to: ' + str(cfg))
         print('Restart Antigravity (agy or the IDE). New plugin directories are discovered at startup.')
-        print('Check: agy agents  ->  android-researcher, android-reviewer, android-verifier, ios-*, ui-reviewer')
+        print('Check: agy plugin list  ->  each toolkit plugin, enabled, with its skill and agent counts')
 
 
 def main():

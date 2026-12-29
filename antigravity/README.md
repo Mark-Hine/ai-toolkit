@@ -13,7 +13,7 @@ Requires Python 3.11 or later. The installer needs no third-party packages, cred
 ./antigravity/install.sh
 ```
 
-Then restart Antigravity (`agy` or the IDE). New plugin directories are discovered at startup. `agy agents` lists the 10 specialists and `agy plugin validate antigravity/plugins/<name>` checks a plugin.
+Then restart Antigravity (`agy` or the IDE). New plugin directories are discovered at startup. `agy plugin list` shows each plugin with its skill and agent counts, and `agy plugin validate antigravity/plugins/<name>` checks a plugin. `agy agents` does not show the 10 specialists, because it lists only agents you can pick as the main one.
 
 Rerun the installer after pulling toolkit updates. Plugins are symlinked into place, so edits in this checkout are live at the next session. The installer preserves your own `config.json`, `hooks.json`, personal instructions and machine facts. Anything it replaces is backed up under `~/.gemini/config/backups/ai-toolkit-<timestamp>/` with a `manifest.json`. `ANTIGRAVITY_HOME` or `--gemini-home` selects the configuration directory (default `~/.gemini/config`).
 

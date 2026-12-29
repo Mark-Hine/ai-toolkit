@@ -34,7 +34,7 @@ Versions are the Claude Code plugin versions, which installs from GitHub pin to.
    | --- | --- | --- | --- |
    | Claude Code | `claude`, `git`, `jq` | `~/ai-toolkit/claude/install.sh` | Start a new session |
    | Codex | Codex CLI, Python 3.11 | `~/ai-toolkit/codex/install.sh` | Start a new session and open `/hooks` to trust the hooks |
-   | Antigravity | `agy` or the IDE, Python 3.11 | `~/ai-toolkit/antigravity/install.sh` | Restart Antigravity and check with `agy agents` |
+   | Antigravity | `agy` or the IDE, Python 3.11 | `~/ai-toolkit/antigravity/install.sh` | Restart Antigravity and check with `agy plugin list` |
 
 The installers keep your own settings, back up anything they replace, and create a `machine.md` for facts about your machine. Add `--dry-run` to the Codex or Antigravity installer to preview its changes. Each agent's README explains what its installer writes: [Claude Code](claude/README.md), [Codex](codex/README.md) and [Antigravity](antigravity/README.md).
 
