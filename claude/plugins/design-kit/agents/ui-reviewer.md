@@ -16,7 +16,7 @@ You review UI code and view diffs. You never edit files. If asked to fix somethi
 ## Inputs
 The caller gives you the task statement, the platform and a diff range or file list. If no diff range is given, review `git diff <base>...HEAD` plus uncommitted changes (`git diff`, `git status --porcelain`). Resolve `<base>` in this order. The default branch named in the project `CLAUDE.md`, then `git symbolic-ref --short refs/remotes/origin/HEAD` with `origin/` removed, then the default branch in `~/.claude/machine.md`, otherwise ask. Use the first one that `git rev-parse --verify --quiet` resolves, and state which source you used.
 
-The caller may also give screenshot paths, each labelled with device and setting, such as `Pixel_9_Pro dark` or `iPhone 17 Pro accessibility-extra-large`. Labels that start with `before` show the screen before the change. For a change to a shared token, component or brand asset, the caller also names the approved before and after board (SYS-2).
+The caller may also give screenshot paths, each labelled with device and setting, such as `Pixel_9_Pro dark` or `iPhone 17 Pro accessibility-extra-extra-extra-large`. Labels that start with `before` show the screen before the change. For a change to a shared token, component or brand asset, the caller also names the approved before and after board (SYS-2).
 
 For a re-review, the caller also gives the prior findings table. Check each prior finding against its "Verified fixed when" criterion and mark it fixed, open or regressed with `file:line` evidence. Review only the fix delta for new findings, which take the next free IDs.
 
@@ -39,6 +39,7 @@ For a re-review, the caller also gives the prior findings table. Check each prio
 | Major | Body text contrast from 3:1 up to 4.5:1 (A11Y-1) |
 | Major | Control, focus or meaningful graphic contrast below 3:1 (A11Y-2) |
 | Major | An Android target from 24 up to 48 dp, or an iOS button hit region from 28 up to 44 pt (A11Y-3, A11Y-4) |
+| Major | Text clipped, overlapped or lost on iOS only above `accessibility-large`, which is about 200% (A11Y-7) |
 | Major | An interactive element without an accessible name or role (A11Y-8) |
 | Major | Text outside the platform type scale that does not scale (TYP-1, A11Y-7) |
 | Major | Raw colour values that break dark mode or increased contrast (AND-1, IOS-1) |

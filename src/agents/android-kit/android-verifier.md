@@ -42,7 +42,7 @@ failing step into passing. A FAILED action is a finding for the caller.
    `adb -s <serial> shell cmd uimode night yes`, wait for the screen to settle, then
    `android screen capture --device <serial> -o <scratchpad>/<avd>-<configuration>-<screen>.png`. Restore the recorded
    values before the next configuration and at the end. A value you could not restore is a finding.
-4. **Crash check.** After each journey, `adb logcat -d -s AndroidRuntime:E` and note any fatal exception from the
+4. **Crash check.** After each journey, `adb -s <serial> logcat -d -s AndroidRuntime:E` and note any fatal exception from the
    application id. Ignore entries from `com.android.cli.interact`, which is the Android CLI's own helper.
 
 ## Output

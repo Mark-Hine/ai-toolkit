@@ -28,13 +28,16 @@ For a re-review, the caller also gives the prior findings table. Check each prio
 4. For manifest, network-config or dependency changes, check the effective artefact (merged manifest, resolved
    dependency graph), not the source file alone.
 5. Grade. Only these count as findings:
-   - **Blocker**: wrong behaviour, crash, security regression, data loss, or the task's requirement not met.
+   - **Blocker**: wrong behaviour, crash, security regression, data loss, text on new UI that is clipped, overlapped or
+     lost at 200% font scale, a touch target below 24 by 24 dp where the WCAG
+     2.5.8 spacing exception does not apply, or the task's requirement not met.
    - **Major**: correctness risk under realistic input, missing test for changed logic, breaks a rule from `CLAUDE.md` or the rule files
      the author should have known, unverified claim in the author's summary.
    - **Major, checked on every review**: a test of changed logic that cannot fail, where you can name a one-line change to the
      code that leaves every test green. An amount, number or date shown to the user that is formatted with the device locale
      where the screen needs one fixed format. An identifier or personal data newly sent to a third-party SDK, an analytics
-     event or a log. A spec box ticked with no recorded evidence. New UI that clips or overlaps at 200% font scale.
+     event or a log. A spec box ticked with no recorded evidence. An interactive element on new UI
+     without a content description, label or role, or with a touch target below 48 by 48 dp.
    - **Nit**: everything else worth a sentence. Style only when a rule file states it.
    Do not invent findings to have some. If the diff is sound, say so.
 6. Compare against the plan, the task statement or the named spec criteria: list requirements implemented, missing, and anything changed outside
