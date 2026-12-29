@@ -21,11 +21,11 @@ House standard. The choices below are the toolkit's own reading of NIA, kept del
 - **Testing**: fakes over mocks for repositories (NIA `core/testing`), `runTest` + `TestDispatcher`, Turbine-style
   flow assertions only if the dependency is added deliberately.
 - **Offline-first**: local source of truth (Room/DataStore) with sync, relevant only if a feature needs caching.
-- **Feature modules** (`feature:x` depends on `core:*`, never on another feature). Aspirational for many app repos, which are
+- **Feature modules** (`feature:x:impl` depends on `core:*` and may depend on another feature's `api` module, never on its `impl`). Aspirational for many app repos, which are
   a few modules plus a toolkit. Do not propose a module split inside a feature ticket.
 
 ## What not to copy
-- Interfaces on every use case, a mandatory domain layer, per-layer Hilt modules: discussion #1273 says these are
-  optional. Recommend them only when a concrete reuse or test need exists.
+- A mandatory domain layer (discussion #1273 says it is optional), interfaces on every use case and per-layer Hilt
+  modules. Recommend them only when a concrete reuse or test need exists.
 - NIA's `core:designsystem` theming is Material3-only. Many legacy apps carry a Material2 surface. See `jetsnack.md`.
 - Baseline profiles, Compose compiler metrics and benchmark modules: valuable, but each is a task, not a side effect.

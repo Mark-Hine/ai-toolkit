@@ -12,7 +12,7 @@ House standard. JetSnack is the design-system blueprint this toolkit endorses. R
 
 ## Shape to mirror in the project's theme package
 - `JetsnackTheme` = `CompositionLocalProvider(LocalJetsnackColors provides colors) { MaterialTheme(...) }`. Colours
-  are an `@Immutable` class with `mutableStateOf` fields updated via `update()`, exposed through
+  are an `@Immutable` data class of `val` colours, swapped as a whole for dark theme and exposed through
   `JetsnackTheme.colors`. The project theme should follow this. Keep new tokens there, not in composables.
 - Components live in one package, take `modifier: Modifier = Modifier`, expose slot content (`content: @Composable () -> Unit`)
   rather than many boolean flags (`compose-slot-api-pattern` skill).
@@ -21,5 +21,6 @@ House standard. JetSnack is the design-system blueprint this toolkit endorses. R
 - Previews: a shared preview annotation set (project preview annotations) covering light/dark and font scale.
 
 ## Cautions
-- JetSnack is Material2-era in places. When it and the M3 custom-design-system doc disagree, follow the M3 doc.
+- JetSnack uses Material3 with its own colour tokens. A project with a Material2 surface copies the token shape,
+  not the `MaterialTheme` call.
 - It is a sample: no networking, DI or persistence guidance. Use NIA for those.

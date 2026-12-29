@@ -55,6 +55,11 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - Quote: "Navigation3 is a new navigation library built specifically to handle Jetpack Compose in-app navigation."
 - Confirmed: 2026-11-23 (html)
 
+### DATASTORE-RELEASES
+- URL: https://developer.android.com/jetpack/androidx/releases/datastore
+- Quote: "Added the new androidx.datastore:datastore-tink artifact, which provides encryption support using the Tink library."
+- Confirmed: 2026-12-29 (html)
+
 ### DATASTORE
 - URL: https://developer.android.com/topic/libraries/architecture/datastore
 - Quote: "If you're using SharedPreferences to store data, consider migrating to DataStore instead."
@@ -113,6 +118,11 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - URL: https://developer.android.com/build/releases/gradle-plugin
 - Quote: "The maximum API level that Android Gradle plugin 9.5 supports is API level 37."
 - Confirmed: 2026-11-23 (html)
+
+### ABOUT-AGP
+- URL: https://developer.android.com/build/releases/about-agp
+- Quote: "The following table lists which version of Gradle is required for each version of the Android Gradle plugin."
+- Confirmed: 2026-12-29 (html)
 
 ### AGP-BUILD
 - URL: https://developer.android.com/build/optimize-your-build

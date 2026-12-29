@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources:
   - https://developer.apple.com/documentation/testing
   - https://developer.apple.com/documentation/testing/migratingfromxctest
@@ -17,8 +17,10 @@ paths:
 - Framework per repo, named in its `AGENTS.md`: Swift Testing (`@Test`, `#expect`, `#require`, `@Suite`) for new tests
   where the repo has adopted it, otherwise XCTest. Add Quick/Nimble only inside a file that already uses it. UI tests
   (`XCUIApplication`) and performance tests stay in XCTest.
-- Async: `async` test functions with `await`, and Swift Testing `confirmation` or XCTest `fulfillment(of:)` for callbacks.
-  No `sleep`, `Thread.sleep`, `Task.sleep` or generous waits to "let it settle". Inject a `Clock` and advance it.
+- Async: `async` test functions with `await`, and for callbacks XCTest `fulfillment(of:)` or, in Swift Testing, a checked
+  continuation around the completion handler. `confirmation` does not wait, so use it only for events that fire before its
+  closure returns. No `sleep`, `Thread.sleep`, `Task.sleep` or generous waits to "let it settle". Inject a `Clock` and advance
+  it.
 - Tests run in parallel by default (Swift Testing) or per scheme setting: no shared mutable statics, `UserDefaults.standard`
   or Keychain without an isolated suite/service name. Mark truly serial suites `.serialized` and say why.
 - Seams: fake the protocol the code depends on (repository, clock, `URLProtocol` stub). Do not hit the network or Keychain.

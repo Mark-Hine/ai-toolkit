@@ -50,7 +50,7 @@ Scope: `**/*.swift`.
 - Side effects run in `.task {}` / `.task(id:)` so they cancel with the view. No `Task {}` in `onAppear`, and no loading in a model's `init`.
 - One `enum State` per screen (`loading` / `loaded(...)` / `error(...)`, plus `empty` where the whole screen can be empty), with no `isLoading` + empty array sentinels.
 - Presentation and navigation are data: `NavigationStack(path:)` with typed routes, `navigationDestination(item:)`,
-  `sheet(item:)`, and `alert(_:isPresented:presenting:actions:message:)` bound to an optional through a `Binding(isPresent:)` helper. The modifier resets the binding on dismiss. Rule `ui-events.md` covers one-shot events.
+  `sheet(item:)`, and `alert(_:item:actions:message:)` bound to an optional with Xcode 27 or later. An older Xcode uses `alert(_:isPresented:presenting:actions:message:)` through a `Binding(isPresent:)` helper. The modifier resets the binding on dismiss. Rule `ui-events.md` covers one-shot events.
 - Lists: stable identity (`Identifiable` or an explicit stable `id`), never `id: \.self` on duplicable data or `UUID()` in `body`.
 - Callbacks: leaves and reusable components take individual closures. Above five callbacks on a screen/section view, group
   them in an `XActions` struct of closures built once by the model. Never build it inside `body`, and never put state in it.
@@ -68,8 +68,7 @@ Canonical code and rationale: `ios-standards` skill, `references/ui-events.md`.
 - **Screen state** is one `enum State` (`loading` / `loaded(...)` / `error(...)`, plus `empty` where the whole screen can be empty, and `error` with cases when kinds differ)
   on a `@MainActor @Observable` model, `private(set)`, updated directly after `await`, with no `DispatchQueue.main.async`.
 - **Navigation, sheets and alerts are data, not events**: typed `enum Route: Hashable` in `path: [Route]` bound to
-  `NavigationStack(path:)` with `navigationDestination(for:)`, `sheet: Sheet?` bound to `sheet(item:)`, and `alert: XAlert?` bound to
-  `alert(_:isPresented:presenting:actions:message:)` through `Binding(isPresent: $model.alert)`. The system resets the binding on dismiss, so the model never clears presentation state by hand.
+  `NavigationStack(path:)` with `navigationDestination(for:)`, `sheet: Sheet?` bound to `sheet(item:)`, and `alert: XAlert?` bound to `alert(_:item:actions:message:)` with Xcode 27 or later. An older Xcode uses `alert(_:isPresented:presenting:actions:message:)` through `Binding(isPresent: $model.alert)`. The system resets the binding on dismiss, so the model never clears presentation state by hand.
   The model never imports navigation or UIKit types. One `XRouteView` maps routes to views, and deep links append the same routes.
 - **Toasts are app-scoped**: the model calls an injected `ToastPresenter` (`@Observable`, in the environment), and the root view
   renders the queue once. No screen owns toast state, and a toast is never an alert.
@@ -89,8 +88,10 @@ Scope: `**/*ViewModel.swift`, `**/*Model.swift`, `**/*Screen.swift`, `**/*Route.
 - Framework per repo, named in its `AGENTS.md` (or `GEMINI.md`): Swift Testing (`@Test`, `#expect`, `#require`, `@Suite`) for new tests
   where the repo has adopted it, otherwise XCTest. Add Quick/Nimble only inside a file that already uses it. UI tests
   (`XCUIApplication`) and performance tests stay in XCTest.
-- Async: `async` test functions with `await`, and Swift Testing `confirmation` or XCTest `fulfillment(of:)` for callbacks.
-  No `sleep`, `Thread.sleep`, `Task.sleep` or generous waits to "let it settle". Inject a `Clock` and advance it.
+- Async: `async` test functions with `await`, and for callbacks XCTest `fulfillment(of:)` or, in Swift Testing, a checked
+  continuation around the completion handler. `confirmation` does not wait, so use it only for events that fire before its
+  closure returns. No `sleep`, `Thread.sleep`, `Task.sleep` or generous waits to "let it settle". Inject a `Clock` and advance
+  it.
 - Tests run in parallel by default (Swift Testing) or per scheme setting: no shared mutable statics, `UserDefaults.standard`
   or Keychain without an isolated suite/service name. Mark truly serial suites `.serialized` and say why.
 - Seams: fake the protocol the code depends on (repository, clock, `URLProtocol` stub). Do not hit the network or Keychain.

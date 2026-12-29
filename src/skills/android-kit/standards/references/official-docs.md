@@ -15,7 +15,7 @@ Canonical URLs. Prefer `android docs search "<term>"` first. Use these for {@bro
 - Modularization: https://developer.android.com/topic/modularization and /topic/modularization/patterns
 - Navigation 2 type-safe routes (`@Serializable` routes, `toRoute<T>()`): https://developer.android.com/guide/navigation/design/type-safety
 - Navigation 3, a Compose-only back stack the app owns, with scenes for adaptive layouts: https://developer.android.com/guide/navigation/navigation-3 · migration guide (one atomic change, compileSdk 36, composable destinations, typed routes): https://developer.android.com/guide/navigation/navigation-3/migration-guide · releases, check for the current stable: https://developer.android.com/jetpack/androidx/releases/navigation3
-- DataStore (no built-in encryption, so pair with Keystore/Tink for secrets): https://developer.android.com/topic/libraries/architecture/datastore
+- DataStore (unencrypted by default, so encrypt secrets with `datastore-tink` from 1.3.0 and a Keystore key): https://developer.android.com/topic/libraries/architecture/datastore · encryption artifact and releases: https://developer.android.com/jetpack/androidx/releases/datastore
 - Safer flow collection from UIs: https://medium.com/androiddevelopers/a-safer-way-to-collect-flows-from-android-uis-23080b1f8bda
 
 ## Compose
@@ -30,7 +30,8 @@ Canonical URLs. Prefer `android docs search "<term>"` first. Use these for {@bro
 
 ## Build
 - AGP release notes: https://developer.android.com/build/releases/gradle-plugin
-- AGP and Gradle/JDK compatibility table: https://developer.android.com/build/releases/gradle-plugin#compatibility
+- AGP to Gradle compatibility table: https://developer.android.com/build/releases/about-agp (the current release notes list
+  the JDK minimum)
 - Optimize your build: https://developer.android.com/build/optimize-your-build
 - Migrate to version catalogs: https://developer.android.com/build/migrate-to-catalogs
 - Shrink, obfuscate, optimize (R8): https://developer.android.com/topic/performance/app-optimization/enable-app-optimization
