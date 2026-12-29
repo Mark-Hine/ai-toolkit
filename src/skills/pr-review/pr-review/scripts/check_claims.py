@@ -119,7 +119,8 @@ SIGPIPE_CODES = {-13, 141}
 SPAN_RE = re.compile(r"`[^`\n]*`")
 NUMBER_RE = re.compile(r"\d{1,3}(?:,\d{3})+(?!\d)|\d+")
 SHA_RE = re.compile(r"(?<![\w/.-])[0-9a-f]{7,40}(?![\w])")
-# A commit a command names, alone or in a range. An option's value and a part of a path are not commits.
+# A commit a command names, alone or in a range. A value after `=` and a part of a path are not commits.
+# A value after a space, as in `head -n 1234567`, can be either, so it counts as one and the warning is lost.
 COMMIT_ARG_RE = re.compile(r"(?<![\w/=-])[0-9a-f]{7,40}(?!\w)")
 # Digits a reader cannot tell from a short commit SHA. About 1.5% of 9-character SHAs hold no letter.
 DIGITS_RE = re.compile(r"\d{7,40}")

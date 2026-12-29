@@ -38,7 +38,7 @@ artifacts to the staging directory, and lets the pipeline post the findings JSON
   find their threads by the `pr-review <ID>` footer, so they update threads instead of duplicating
   them. Findings whose status is `open`, `regressed` or `partial` gate the vote, except one with
   `regraded_to`, whose successor gates instead. A thread a human
-  resolved is never reopened, and a resolved Question thread lifts that Question's gate.
+  resolved is never reopened, and a Question thread that a human resolved lifts that Question's gate.
   [`posting.md`](posting.md) shows what each comment contains. `scripts/post_azdo.py` still works
   as an alias for `--host azure`.
 - **Gating:** the poster's `--fail-on-verdict` exits 1 when the computed vote is negative, so a
@@ -120,10 +120,11 @@ Notes:
 - To warn instead of fail, drop `--fail-on-verdict` and emit
   `##vso[task.complete result=SucceededWithIssues]` when the poster prints a negative vote.
 - Re-runs on new pushes are the CI re-review: Phase R updates the findings JSON statuses, and the
-  poster resolves threads whose `verify_fixed_when` now passes and reactivates regressions.
+  poster resolves threads whose `verify_fixed_when` now passes, closes re-graded ones and
+  reactivates regressions.
 - The poster rejects a findings file with an unknown severity or status, a `regraded_to` that names
-  no finding in the file, or a gating Blocker under a verdict other than `request_changes`, before it
-  sends anything.
+  no finding in the file, or a gating Blocker, or an unanswered Question that carries the rest of one,
+  under a verdict other than `request_changes`, before it sends anything.
 
 ## GitHub Actions
 

@@ -146,6 +146,8 @@ class VoteTest(unittest.TestCase):
         d = doc(finding('Q1', 'question'))
         self.assertEqual('waiting_for_author', post_review.compute_vote(d, {}, False))
         self.assertEqual('approve', post_review.compute_vote(d, {'Q1': thread(1, HUMAN)}, False))
+        # The poster closing the thread is not an answer.
+        self.assertEqual('waiting_for_author', post_review.compute_vote(d, {'Q1': thread(1, BOT)}, False))
 
     def test_reject_flag(self):
         self.assertEqual('reject', post_review.compute_vote(doc(finding('B1', 'blocker')), {}, True))
@@ -192,7 +194,7 @@ class ReconcileTest(unittest.TestCase):
 
     def test_bot_resolved_thread(self):
         self.assertEqual(['reply', 'status:active'], self.run_case(finding('M1', 'major', 'open'), thread(1, BOT)))
-        self.assertEqual([], self.run_case(finding('Q1', 'question', 'open'), thread(1, BOT)))
+        self.assertEqual(['reply', 'status:active'], self.run_case(finding('Q1', 'question', 'open'), thread(1, BOT)))
         self.assertEqual(['reply', 'status:active'], self.run_case(finding('B1', 'blocker', 'regressed'), thread(1, BOT)))
         self.assertEqual(['reply', 'status:active'], self.run_case(finding('B1', 'blocker', 'partial'), thread(1, BOT)))
         self.assertEqual([], self.run_case(finding('B1', 'blocker', 'fixed'), thread(1, BOT)))
@@ -326,6 +328,33 @@ class RegradedTest(unittest.TestCase):
     def test_a_finding_that_mentions_a_regrade_was_not_resolved_by_the_poster(self):
         body = post_review.finding_body(finding('M9', 'major', pr_comment='Re-graded as a major, because the rest is cosmetic.'))
         self.assertFalse(post_review.resolved_by_poster([body]))
+
+    def test_a_blocker_whose_rest_is_an_open_question_needs_request_changes(self):
+        direct = (finding('B1', 'blocker', 'partial', regraded_to='Q3'),)
+        chain = (finding('B1', 'blocker', 'partial', regraded_to='M9'), finding('M9', 'major', 'partial', regraded_to='Q3'))
+        for findings in (direct, chain):
+            with self.subTest(findings=len(findings)):
+                q = finding('Q3', 'question')
+                self.assertIn('Q3 is an unanswered question that carries the rest of blocker B1',
+                              ' '.join(post_review.validate(doc(*findings, q, verdict='approve'))))
+                self.assertEqual([], post_review.validate(doc(*findings, q)))
+                self.assertEqual([], post_review.validate(doc(*findings, finding('Q3', 'question', 'fixed'), verdict='approve')))
+
+    def test_going_back_to_an_earlier_successor_names_it_again(self):
+        told = [f'Re-graded as {m} at `abc`. The rest of this finding is tracked there. _pr-review B1_' for m in ('M9', 'M12')]
+        self.assertEqual([('reply', 1, 'Re-graded as M9')], self.run_case(thread(1, BOT, ['x', *told])))
+        self.assertEqual([], self.run_case(thread(1, BOT, ['x', *told[::-1], 'Thanks, Re-graded as M12 at last.'])))
+
+    def test_undoing_the_regrade_of_a_question_reopens_it_and_gates(self):
+        host = StatefulHost()
+        for findings in ((finding('Q1', 'question'),),
+                         (finding('Q1', 'question', regraded_to='B5'), finding('B5', 'blocker')),
+                         (finding('Q1', 'question'), finding('B5', 'blocker', 'retracted'))):
+            d = doc(*findings)
+            post_review.run(host, d, flags(), host_name='azure', pr=1)
+        self.assertEqual(ACTIVE, host.threads_store[0]['status'])
+        by_marker = post_review.index_threads(host.threads())
+        self.assertEqual('waiting_for_author', post_review.compute_vote(d, by_marker, False))
 
     def test_a_rerun_changes_nothing_and_undoing_the_regrade_reopens(self):
         host, d = StatefulHost(), doc(finding('B1', 'blocker'))

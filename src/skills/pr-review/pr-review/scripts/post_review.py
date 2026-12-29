@@ -453,12 +453,16 @@ def regrade_problems(doc):
             problems.append(f"{fid}: regraded_to needs the status open, partial or regressed, not {status!r}")
         if by_id[successor].get("status") == "retracted":
             problems.append(f"{fid}: regraded_to {successor} is retracted, so nothing tracks the rest of {fid}")
-        seen, step = set(), successor
+        seen, step, last = set(), successor, successor
         while isinstance(step, str) and step in by_id and step not in seen:
             seen.add(step)
-            step = by_id[step].get("regraded_to")
+            last, step = step, by_id[step].get("regraded_to")
         if fid in seen:
             problems.append(f"{fid}: regraded_to leads back to {fid}")
+        elif (f.get("severity") == "blocker" and by_id[last].get("severity") == "question" and outstanding(by_id[last])
+              and doc.get("verdict") != "request_changes"):
+            problems.append(f"verdict {doc.get('verdict')!r} but {last} is an unanswered question that carries the rest of "
+                            f"blocker {fid}. Once it is answered, set {last} to fixed")
     return problems
 
 
@@ -497,8 +501,8 @@ def compute_vote(doc, by_marker, reject):
             gating = True  # a human disposition on the thread never lifts a Blocker
         elif f["severity"] == "question":
             t = by_marker.get(f["id"])
-            answered = status == "open" and t is not None and t.get("status") in (BOT_RESOLVED, HUMAN_RESOLVED)
-            gating = gating or not answered  # an unanswered Q gates, a resolved thread answers it
+            answered = status == "open" and t is not None and t.get("status") == HUMAN_RESOLVED
+            gating = gating or not answered  # an unanswered Q gates, and only a person resolving its thread answers it
         else:
             suggestions = True
     if gating:
@@ -672,7 +676,8 @@ def reconcile(host, doc, by_marker, base_dir=None, footers=True, threads_by_id=N
     threads_by_id = {} if threads_by_id is None else threads_by_id
     anchors = anchors or {}
     outside = []
-    # Re-graded findings go last, so a run that fails partway never closes one before its successor is posted.
+    # Re-graded findings go last, so a run that fails partway never closes one before its successor's thread exists.
+    # A successor that lives only in the summary is posted after this loop, and a re-run repairs a failure there.
     for f in sorted(doc["findings"], key=lambda f: bool(f.get("regraded_to"))):
         t = by_marker.get(f["id"])
         status, successor = f.get("status", "open"), f.get("regraded_to")
@@ -697,7 +702,8 @@ def reconcile(host, doc, by_marker, base_dir=None, footers=True, threads_by_id=N
         if successor:
             # A thread a person resolved gets no reply, because the reply would mark it as the poster's to reopen.
             regraded = f"Re-graded as {successor} at"
-            if tstatus == ACTIVE or tstatus == BOT_RESOLVED and not thread_mentions(t, regraded):
+            closing = next((c for c in reversed(t["comments"]) if poster_reply(c, RESOLVING, RESOLVING_EXACT)), "")
+            if tstatus == ACTIVE or tstatus == BOT_RESOLVED and not closing.lstrip().startswith(regraded):
                 host.reply(t, f"{regraded} `{head}`. The rest of this finding is tracked there. {tag}".rstrip())
             if tstatus == ACTIVE:
                 host.set_status(t, "closed")
@@ -706,7 +712,7 @@ def reconcile(host, doc, by_marker, base_dir=None, footers=True, threads_by_id=N
             if status in ("regressed", "partial") and not thread_mentions(t, f"Marked {status}"):
                 host.reply(t, f"Marked {status} at `{head}`. Left as the reviewer disposed it. {tag}".rstrip())
             continue  # a human closed this conversation; never reopen it
-        if status == "open" and tstatus == BOT_RESOLVED and f["severity"] != "question":
+        if status == "open" and tstatus == BOT_RESOLVED:
             host.reply(t, f"Still open at `{head}`, re-verified against its criterion. {tag}".rstrip())
             host.set_status(t, "active")
         elif status in ("regressed", "partial") and tstatus == BOT_RESOLVED:

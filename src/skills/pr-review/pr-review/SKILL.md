@@ -284,7 +284,7 @@ Render the document **from `findings.json`** per `references/template.md`, secti
 Check before delivering:
 
 - Verdict matches the register (any B or unanswered Q that is open, regressed or partial ⇒ Request
-  changes).
+  changes, except one with `regraded_to`, whose successor counts instead).
 - Scope statement present and correct for the mode, and commit range and counts accurate.
 - **JSON↔document parity**: every finding ID in the JSON appears in the document and vice versa,
   and in the At a glance table exactly once.
