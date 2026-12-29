@@ -2,6 +2,8 @@
 timeout = 20
 workers = 8
 retries = 3
+# The longest pause in seconds before a retry, whatever the host asks for in Retry-After.
+max_wait = 60
 
 # Files whose URLs are checked (sources lists plus body text).
 include = [

@@ -9,9 +9,10 @@ permissions:
 jobs:
   freshness:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Stamp ages
@@ -37,9 +38,10 @@ jobs:
           for n in $(gh issue list --label freshness --state open --json number --jq '.[].number'); do gh issue close "$n" --comment "Every stamp is under 90 days old again."; done
   linkcheck:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Check every cited URL
@@ -64,9 +66,10 @@ jobs:
           for n in $(gh issue list --label linkcheck --state open --json number --jq '.[].number'); do gh issue close "$n" --comment "Every cited URL resolves again."; done
   anchors:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Confirm every source anchor against its page
@@ -90,3 +93,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for n in $(gh issue list --label anchors --state open --json number --jq '.[].number'); do gh issue close "$n" --comment "Every source anchor is confirmed again."; done
+  api-status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Look up every API the rules recommend
+        id: apis
+        continue-on-error: true
+        run: python3 tools/api_status.py --report api-status.md
+      - name: Open or update the API status issue
+        if: steps.apis.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create api-status --force --description "A rule recommends an API that is deprecated, gone or unreadable" --color 0E8A16
+          existing="$(gh issue list --label api-status --state open --json number --jq '.[0].number')"
+          if [ -n "$existing" ]; then gh issue edit "$existing" --body-file api-status.md; else gh issue create --title "Recommended APIs need attention" --label api-status --body-file api-status.md; fi
+      - name: Close the API status issue when clean
+        if: steps.apis.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(gh issue list --label api-status --state open --json number --jq '.[].number'); do gh issue close "$n" --comment "Every recommended API is current again."; done

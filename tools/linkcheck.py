@@ -78,10 +78,16 @@ class Checker:
             headers['Authorization'] = f'Bearer {token}'
         return self.opener(url, method, headers, self.config.get('timeout', 20))
 
+    def wait(self, attempt, attempts, asked=None):
+        """Pause before the next attempt. A host may ask for hours, so its Retry-After is capped."""
+        if attempt + 1 < attempts:
+            self.sleep(min(int(asked), self.config.get('max_wait', 60)) if asked and asked.isdigit() else 2 ** attempt)
+
     def fetch(self, url, policy):
         """(status, final_url, body) with retries, HEAD first then GET on 403, 405, 501."""
         last = None
-        for attempt in range(self.config.get('retries', 3)):
+        attempts = self.config.get('retries', 3)
+        for attempt in range(attempts):
             try:
                 status, final, body = self.request(url, policy, 'HEAD')
                 if status in (403, 405, 501):
@@ -97,14 +103,13 @@ class Checker:
                         last = inner
                         continue
                 if exc.code == 429 or exc.code >= 500:
-                    retry = exc.headers.get('Retry-After') if exc.headers else None
-                    self.sleep(float(retry) if retry and retry.isdigit() else 2 ** attempt)
+                    self.wait(attempt, attempts, exc.headers.get('Retry-After') if exc.headers else None)
                     last = exc
                     continue
                 return exc.code, url, b''
             except Exception as exc:  # noqa: BLE001 - transport errors are reported, not raised
                 last = exc
-                self.sleep(2 ** attempt)
+                self.wait(attempt, attempts)
         raise last
 
     def sitemap_has(self, sitemap_url, url, policy):
