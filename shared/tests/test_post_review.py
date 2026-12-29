@@ -193,11 +193,22 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(['reply', 'status:closed'], self.run_case(finding('B1', 'blocker', 'retracted'), thread(1, ACTIVE)))
 
     def test_bot_resolved_thread(self):
-        self.assertEqual(['reply', 'status:active'], self.run_case(finding('M1', 'major', 'open'), thread(1, BOT)))
-        self.assertEqual(['reply', 'status:active'], self.run_case(finding('Q1', 'question', 'open'), thread(1, BOT)))
-        self.assertEqual(['reply', 'status:active'], self.run_case(finding('B1', 'blocker', 'regressed'), thread(1, BOT)))
-        self.assertEqual(['reply', 'status:active'], self.run_case(finding('B1', 'blocker', 'partial'), thread(1, BOT)))
+        self.assertEqual(['status:active', 'reply'], self.run_case(finding('M1', 'major', 'open'), thread(1, BOT)))
+        self.assertEqual(['status:active', 'reply'], self.run_case(finding('Q1', 'question', 'open'), thread(1, BOT)))
+        self.assertEqual(['status:active', 'reply'], self.run_case(finding('B1', 'blocker', 'regressed'), thread(1, BOT)))
+        self.assertEqual(['status:active', 'reply'], self.run_case(finding('B1', 'blocker', 'partial'), thread(1, BOT)))
         self.assertEqual([], self.run_case(finding('B1', 'blocker', 'fixed'), thread(1, BOT)))
+
+    def test_a_failed_reopen_never_counts_as_a_persons_answer(self):
+        d = doc(finding('Q1', 'question'))
+        closed = thread(1, BOT, [post_review.finding_body(d['findings'][0]), 'Verified fixed at `abc` (criterion met). _pr-review Q1_'])
+        host = FakeHost()
+        host.reply = lambda t, body: t['comments'].append(body)
+        with mock.patch.object(host, 'set_status', side_effect=post_review.HostError(500, 'down')):
+            with self.assertRaises(post_review.HostError):
+                post_review.reconcile(host, d, {'Q1': closed})
+        # The thread is still closed, and the next run reads from its comments who closed it, as both adapters do.
+        self.assertTrue(post_review.resolved_by_poster(closed['comments']))
 
     def test_person_resolved_open_nit_is_left_alone(self):
         self.assertEqual([], self.run_case(finding('N4', 'nit', 'open'), thread(1, HUMAN)))
@@ -335,7 +346,7 @@ class RegradedTest(unittest.TestCase):
         for findings in (direct, chain):
             with self.subTest(findings=len(findings)):
                 q = finding('Q3', 'question')
-                self.assertIn('Q3 is an unanswered question that carries the rest of blocker B1',
+                self.assertIn('question Q3 carries the rest of blocker B1 and is still open',
                               ' '.join(post_review.validate(doc(*findings, q, verdict='approve'))))
                 self.assertEqual([], post_review.validate(doc(*findings, q)))
                 self.assertEqual([], post_review.validate(doc(*findings, finding('Q3', 'question', 'fixed'), verdict='approve')))

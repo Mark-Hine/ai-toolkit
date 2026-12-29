@@ -39,6 +39,7 @@ artifacts to the staging directory, and lets the pipeline post the findings JSON
   them. Findings whose status is `open`, `regressed` or `partial` gate the vote, except one with
   `regraded_to`, whose successor gates instead. A thread a human
   resolved is never reopened, and a Question thread that a human resolved lifts that Question's gate.
+  When the poster had closed that thread before, the next run may reopen it once, and it needs resolving again.
   [`posting.md`](posting.md) shows what each comment contains. `scripts/post_azdo.py` still works
   as an alias for `--host azure`.
 - **Gating:** the poster's `--fail-on-verdict` exits 1 when the computed vote is negative, so a
@@ -119,7 +120,7 @@ Notes:
   poster resolves threads whose `verify_fixed_when` now passes, closes re-graded ones and
   reactivates regressions.
 - The poster rejects a findings file with an unknown severity or status, a `regraded_to` that names
-  no finding in the file, or a gating Blocker, or an unanswered Question that carries the rest of one,
+  no finding in the file, or a gating Blocker, or a Question that carries the rest of one and is not `fixed`,
   under a verdict other than `request_changes`, before it sends anything.
 
 ## GitHub Actions

@@ -461,8 +461,8 @@ def regrade_problems(doc):
             problems.append(f"{fid}: regraded_to leads back to {fid}")
         elif (f.get("severity") == "blocker" and by_id[last].get("severity") == "question" and outstanding(by_id[last])
               and doc.get("verdict") != "request_changes"):
-            problems.append(f"verdict {doc.get('verdict')!r} but {last} is an unanswered question that carries the rest of "
-                            f"blocker {fid}. Once it is answered, set {last} to fixed")
+            problems.append(f"verdict {doc.get('verdict')!r} but question {last} carries the rest of blocker {fid} and is "
+                            f"still {by_id[last].get('status', 'open')}. Set it to fixed once it is answered, or use request_changes")
     return problems
 
 
@@ -712,12 +712,13 @@ def reconcile(host, doc, by_marker, base_dir=None, footers=True, threads_by_id=N
             if status in ("regressed", "partial") and not thread_mentions(t, f"Marked {status}"):
                 host.reply(t, f"Marked {status} at `{head}`. Left as the reviewer disposed it. {tag}".rstrip())
             continue  # a human closed this conversation; never reopen it
+        # Reopening sets the status first. A "Still open" reply on a thread that stayed closed reads as a person's answer.
         if status == "open" and tstatus == BOT_RESOLVED:
+            host.set_status(t, "active")
             host.reply(t, f"Still open at `{head}`, re-verified against its criterion. {tag}".rstrip())
-            host.set_status(t, "active")
         elif status in ("regressed", "partial") and tstatus == BOT_RESOLVED:
-            host.reply(t, f"{status.capitalize()} at `{head}`. The fix no longer holds. {tag}".rstrip())
             host.set_status(t, "active")
+            host.reply(t, f"{status.capitalize()} at `{head}`. The fix no longer holds. {tag}".rstrip())
         elif status == "fixed" and tstatus == ACTIVE:
             host.reply(t, f"Verified fixed at `{head}` (criterion met). {tag}".rstrip())
             host.set_status(t, "resolved")
