@@ -75,6 +75,29 @@ class LinkcheckTest(unittest.TestCase):
         r, _ = self.check({'https://medium.com/p': (403, '', b'')}, 'https://medium.com/p')
         self.assertEqual('BLOCKED', r['class'])
 
+    def test_a_long_retry_after_is_capped_and_the_last_attempt_does_not_wait(self):
+        url, waits, calls = 'https://busy.org/x', [], []
+
+        def busy(*args):
+            calls.append(args)
+            raise urllib.error.HTTPError(url, 429, 'x', {'Retry-After': '7200'}, None)
+        checker = linkcheck.Checker(CONFIG, opener=busy, sleep=waits.append)
+        self.assertEqual('ERROR', checker.check(url)['class'])
+        self.assertEqual(CONFIG['retries'], len(calls))
+        self.assertEqual([60, 60], waits)
+
+    def test_a_short_retry_after_is_kept(self):
+        url, waits, left = 'https://busy.org/x', [], [1]
+
+        def busy(*args):
+            if left:
+                left.pop()
+                raise urllib.error.HTTPError(url, 503, 'x', {'Retry-After': '7'}, None)
+            return 200, url, b''
+        checker = linkcheck.Checker(CONFIG, opener=busy, sleep=waits.append)
+        self.assertEqual('OK', checker.check(url)['class'])
+        self.assertEqual([7], waits)
+
     def test_permanent_redirect_and_transport_error(self):
         r, _ = self.check({'https://c.org/old': (200, 'https://c.org/new', b'')}, 'https://c.org/old')
         self.assertEqual('REDIRECT', r['class'])

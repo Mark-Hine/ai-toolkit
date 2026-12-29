@@ -1,0 +1,434 @@
+# APIs the rules recommend, and the reference page that shows whether each one is deprecated or removed.
+# Add an API when a rule starts to name it. Leave out one that a rule names only to say it is deprecated.
+#   apple    path under developer.apple.com/documentation/
+#   android  path under developer.android.com/reference/kotlin/, with `member` for a function on that page.
+#            A composable has its own page, which ends in `.composable`
+#   javadoc  full address of the class page
+timeout = 40
+workers = 8
+retries = 3
+
+# Files that must still use each name.
+include = ["src/rules/**/*.md", "src/skills/*/*/references/**/*.md", "shared/guidance/**/*.md"]
+
+[[api]]
+name = "sceneCaptureState"
+apple = "uikit/uitraitcollection/scenecapturestate"
+
+[[api]]
+name = "isSceneCaptured"
+apple = "swiftui/environmentvalues/isscenecaptured"
+
+[[api]]
+name = "userDidTakeScreenshotNotification"
+apple = "uikit/uiapplication/userdidtakescreenshotnotification"
+
+[[api]]
+name = "sceneWillResignActive"
+apple = "uikit/uiscenedelegate/scenewillresignactive(_:)"
+
+[[api]]
+name = "setItems"
+apple = "uikit/uipasteboard/setitems(_:options:)"
+
+[[api]]
+name = "UIGraphicsImageRenderer"
+apple = "uikit/uigraphicsimagerenderer"
+
+[[api]]
+name = "drawHierarchy"
+apple = "uikit/uiview/drawhierarchy(in:afterscreenupdates:)"
+
+[[api]]
+name = "viewIsAppearing"
+apple = "uikit/uiviewcontroller/viewisappearing(_:)"
+
+[[api]]
+name = "UINotificationFeedbackGenerator"
+apple = "uikit/uinotificationfeedbackgenerator"
+
+[[api]]
+name = "textContentType"
+apple = "uikit/uitextinputtraits/textcontenttype"
+
+[[api]]
+name = "glassEffect"
+apple = "swiftui/view/glasseffect(_:in:)"
+
+[[api]]
+name = "navigationDestination"
+apple = "swiftui/view/navigationdestination(for:destination:)"
+
+[[api]]
+name = "NavigationStack"
+apple = "swiftui/navigationstack"
+
+[[api]]
+name = "NavigationPath"
+apple = "swiftui/navigationpath"
+
+[[api]]
+name = "NavigationSplitView"
+apple = "swiftui/navigationsplitview"
+
+[[api]]
+name = "onOpenURL"
+apple = "swiftui/view/onopenurl(perform:)"
+
+[[api]]
+name = "sensoryFeedback"
+apple = "swiftui/view/sensoryfeedback(_:trigger:)"
+
+[[api]]
+name = "autocorrectionDisabled"
+apple = "swiftui/view/autocorrectiondisabled(_:)"
+
+[[api]]
+name = "ScaledMetric"
+apple = "swiftui/scaledmetric"
+
+[[api]]
+name = "ImageRenderer"
+apple = "swiftui/imagerenderer"
+
+[[api]]
+name = "safeAreaInset"
+apple = "swiftui/view/safeareainset(edge:alignment:spacing:content:)"
+
+[[api]]
+name = "accessibilityHidden"
+apple = "swiftui/view/accessibilityhidden(_:)"
+
+[[api]]
+name = "accessibilityAddTraits"
+apple = "swiftui/view/accessibilityaddtraits(_:)"
+
+[[api]]
+name = "alert"
+apple = "swiftui/view/alert(_:ispresented:presenting:actions:message:)"
+
+[[api]]
+name = "dynamicTypeSize"
+apple = "swiftui/view/dynamictypesize(_:)"
+
+[[api]]
+name = "contentShape"
+apple = "swiftui/view/contentshape(_:eofill:)"
+
+[[api]]
+name = "ignoresSafeArea"
+apple = "swiftui/view/ignoressafearea(_:edges:)"
+
+[[api]]
+name = "accessibilityReduceMotion"
+apple = "swiftui/environmentvalues/accessibilityreducemotion"
+
+[[api]]
+name = "SecureField"
+apple = "swiftui/securefield"
+
+[[api]]
+name = "TabView"
+apple = "swiftui/tabview"
+
+[[api]]
+name = "Observable"
+apple = "observation/observable()"
+
+[[api]]
+name = "withObservationTracking"
+apple = "observation/withobservationtracking(_:onchange:)"
+
+[[api]]
+name = "PassthroughSubject"
+apple = "combine/passthroughsubject"
+
+[[api]]
+name = "URLSessionDelegate"
+apple = "foundation/urlsessiondelegate"
+
+[[api]]
+name = "WKWebView"
+apple = "webkit/wkwebview"
+
+[[api]]
+name = "isInspectable"
+apple = "webkit/wkwebview/isinspectable"
+
+[[api]]
+name = "WKScriptMessageHandler"
+apple = "webkit/wkscriptmessagehandler"
+
+[[api]]
+name = "loadFileURL"
+apple = "webkit/wkwebview/loadfileurl(_:allowingreadaccessto:)"
+
+[[api]]
+name = "SFSafariViewController"
+apple = "safariservices/sfsafariviewcontroller"
+
+[[api]]
+name = "evaluatePolicy"
+apple = "localauthentication/lacontext/evaluatepolicy(_:localizedreason:reply:)"
+
+[[api]]
+name = "deviceOwnerAuthenticationWithBiometrics"
+apple = "localauthentication/lapolicy/deviceownerauthenticationwithbiometrics"
+
+[[api]]
+name = "domainState"
+apple = "localauthentication/lacontext/domainstate"
+
+[[api]]
+name = "SecAccessControl"
+apple = "security/secaccesscontrol"
+
+[[api]]
+name = "SecRandomCopyBytes"
+apple = "security/secrandomcopybytes(_:_:_:)"
+
+[[api]]
+name = "kSecAttrAccessibleWhenUnlockedThisDeviceOnly"
+apple = "security/ksecattraccessiblewhenunlockedthisdeviceonly"
+
+[[api]]
+name = "kSecAttrTokenIDSecureEnclave"
+apple = "security/ksecattrtokenidsecureenclave"
+
+[[api]]
+name = "DCAppAttestService"
+apple = "devicecheck/dcappattestservice"
+
+[[api]]
+name = "requestTrackingAuthorization"
+apple = "apptrackingtransparency/attrackingmanager/requesttrackingauthorization(completionhandler:)"
+
+[[api]]
+name = "ChaChaPoly"
+apple = "cryptokit/chachapoly"
+
+[[api]]
+name = "MetricReport"
+apple = "metrickit/metricreport"
+
+[[api]]
+name = "performAccessibilityAudit"
+apple = "xcuiautomation/xcuiapplication/performaccessibilityaudit(for:_:)"
+
+[[api]]
+name = "NSPinnedDomains"
+apple = "bundleresources/information-property-list/nsapptransportsecurity/nspinneddomains"
+
+[[api]]
+name = "AsyncStream"
+apple = "swift/asyncstream"
+
+[[api]]
+name = "withCheckedContinuation"
+apple = "swift/withcheckedcontinuation(isolation:function:_:)"
+
+[[api]]
+name = "collectAsStateWithLifecycle"
+android = "androidx/lifecycle/compose/collectAsStateWithLifecycle.composable"
+member = "collectAsStateWithLifecycle"
+
+[[api]]
+name = "dropUnlessResumed"
+android = "androidx/lifecycle/compose/dropUnlessResumed.composable"
+member = "dropUnlessResumed"
+
+[[api]]
+name = "repeatOnLifecycle"
+android = "androidx/lifecycle/package-summary"
+member = "repeatOnLifecycle"
+
+[[api]]
+name = "flowWithLifecycle"
+android = "androidx/lifecycle/package-summary"
+member = "flowWithLifecycle"
+
+[[api]]
+name = "viewModelScope"
+android = "androidx/lifecycle/package-summary"
+member = "viewModelScope"
+
+[[api]]
+name = "createComposeRule"
+android = "androidx/compose/ui/test/junit4/v2/package-summary"
+member = "createComposeRule"
+
+[[api]]
+name = "captureToImage"
+android = "androidx/compose/ui/test/package-summary"
+member = "captureToImage"
+
+[[api]]
+name = "rememberUpdatedState"
+android = "androidx/compose/runtime/rememberUpdatedState.composable"
+member = "rememberUpdatedState"
+
+[[api]]
+name = "staticCompositionLocalOf"
+android = "androidx/compose/runtime/package-summary"
+member = "staticCompositionLocalOf"
+
+[[api]]
+name = "isSystemInDarkTheme"
+android = "androidx/compose/foundation/isSystemInDarkTheme.composable"
+member = "isSystemInDarkTheme"
+
+[[api]]
+name = "currentWindowAdaptiveInfoV2"
+android = "androidx/compose/material3/adaptive/currentWindowAdaptiveInfoV2.composable"
+member = "currentWindowAdaptiveInfoV2"
+
+[[api]]
+name = "enableEdgeToEdge"
+android = "androidx/activity/package-summary"
+member = "enableEdgeToEdge"
+
+[[api]]
+name = "BackHandler"
+android = "androidx/activity/compose/BackHandler.composable"
+member = "BackHandler"
+
+[[api]]
+name = "PredictiveBackHandler"
+android = "androidx/activity/compose/PredictiveBackHandler.composable"
+member = "PredictiveBackHandler"
+
+[[api]]
+name = "NavigationBackHandler"
+android = "androidx/navigation3/scene/NavigationBackHandler.composable"
+member = "NavigationBackHandler"
+
+[[api]]
+name = "setHideOverlayWindows"
+android = "android/view/Window"
+member = "setHideOverlayWindows"
+
+[[api]]
+name = "filterTouchesWhenObscured"
+android = "android/view/View"
+member = "setFilterTouchesWhenObscured"
+
+[[api]]
+name = "setAllowFileAccess"
+android = "android/webkit/WebSettings"
+member = "setAllowFileAccess"
+
+[[api]]
+name = "addJavascriptInterface"
+android = "android/webkit/WebView"
+member = "addJavascriptInterface"
+
+[[api]]
+name = "setWebContentsDebuggingEnabled"
+android = "android/webkit/WebView"
+member = "setWebContentsDebuggingEnabled"
+
+[[api]]
+name = "setUserAuthenticationRequired"
+android = "android/security/keystore/KeyGenParameterSpec.Builder"
+member = "setUserAuthenticationRequired"
+
+[[api]]
+name = "areAnimatorsEnabled"
+android = "android/animation/ValueAnimator"
+member = "areAnimatorsEnabled"
+
+[[api]]
+name = "SavedStateHandle"
+android = "androidx/lifecycle/SavedStateHandle"
+
+[[api]]
+name = "KeyboardOptions"
+android = "androidx/compose/foundation/text/KeyboardOptions"
+
+[[api]]
+name = "MotionScheme"
+android = "androidx/compose/material3/MotionScheme"
+
+[[api]]
+name = "OnBackPressedDispatcher"
+android = "androidx/activity/OnBackPressedDispatcher"
+
+[[api]]
+name = "BiometricPrompt"
+android = "androidx/biometric/BiometricPrompt"
+
+[[api]]
+name = "InstrumentationRegistry"
+android = "androidx/test/platform/app/InstrumentationRegistry"
+
+[[api]]
+name = "AndroidJUnitRunner"
+android = "androidx/test/runner/AndroidJUnitRunner"
+
+[[api]]
+name = "PendingIntent"
+android = "android/app/PendingIntent"
+
+[[api]]
+name = "StrictMode"
+android = "android/os/StrictMode"
+
+[[api]]
+name = "SpringBootTest"
+javadoc = "https://docs.spring.io/spring-boot/api/java/org/springframework/boot/test/context/SpringBootTest.html"
+
+[[api]]
+name = "WebMvcTest"
+javadoc = "https://docs.spring.io/spring-boot/api/java/org/springframework/boot/webmvc/test/autoconfigure/WebMvcTest.html"
+
+[[api]]
+name = "ConfigurationProperties"
+javadoc = "https://docs.spring.io/spring-boot/api/java/org/springframework/boot/context/properties/ConfigurationProperties.html"
+
+[[api]]
+name = "MockitoBean"
+javadoc = "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/test/context/bean/override/mockito/MockitoBean.html"
+
+[[api]]
+name = "MockitoSpyBean"
+javadoc = "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/test/context/bean/override/mockito/MockitoSpyBean.html"
+
+[[api]]
+name = "RestClient"
+javadoc = "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/client/RestClient.html"
+
+[[api]]
+name = "WebClient"
+javadoc = "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/reactive/function/client/WebClient.html"
+
+[[api]]
+name = "ProblemDetail"
+javadoc = "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/ProblemDetail.html"
+
+[[api]]
+name = "ControllerAdvice"
+javadoc = "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/ControllerAdvice.html"
+
+[[api]]
+name = "Validated"
+javadoc = "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/validation/annotation/Validated.html"
+
+[[api]]
+name = "MockMvc"
+javadoc = "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/test/web/servlet/MockMvc.html"
+
+[[api]]
+name = "EnableMethodSecurity"
+javadoc = "https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/config/annotation/method/configuration/EnableMethodSecurity.html"
+
+[[api]]
+name = "PreAuthorize"
+javadoc = "https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/access/prepost/PreAuthorize.html"
+
+[[api]]
+name = "Secured"
+javadoc = "https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/access/annotation/Secured.html"
+
+[[api]]
+name = "SecurityFilterChain"
+javadoc = "https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/SecurityFilterChain.html"

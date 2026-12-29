@@ -109,6 +109,7 @@ Every rule, standards reference and pr-review pack carries a `verified:` date an
 | `tools/freshness.py` | Every push, and monthly | Warns at 90 days and fails at 180. The monthly `scheduled` workflow opens a `freshness` issue when anything is due |
 | `tools/linkcheck.py` | Monthly | Checks every cited URL and opens a `linkcheck` issue when a source is gone |
 | `tools/source_anchors.py` | Every push (lint), and monthly | Confirms that the sentence each source key rests on is still on the live page ([format](docs/source-anchors.md)), and opens an `anchors` issue when a quote drifts |
+| `tools/api_status.py` | Every push (lint), and monthly | Looks up each API in `tools/api_status.toml` on its reference page and opens an `api-status` issue when one is deprecated or gone |
 | `tools/doctor.py` | By hand | Counts how recent Claude Code sessions went, such as errors, unfiltered test runs and reply length, to show whether a rule or hook changed anything. Run it for 2 windows and compare |
 | `/toolkit:audit` | By hand | Re-reads each source, writes `docs/audits/<date>-audit.md` with proposed fixes, and refreshes stamps only after you confirm |
 

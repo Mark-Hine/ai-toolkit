@@ -6,23 +6,25 @@ on:
 jobs:
   scrub:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Secret scan
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   validate-plugins:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
-      CLAUDE_CODE_VERSION: '2.1.284'
+      CLAUDE_CODE_VERSION: '2.1.358'
       DISABLE_AUTOUPDATER: '1'
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Install Claude Code
@@ -39,10 +41,11 @@ jobs:
         run: git ls-files 'claude/*.sh' 'claude/**/*.sh' | xargs -n1 bash -n
   validate-shared:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Generated layers are current
@@ -61,14 +64,17 @@ jobs:
         run: python3 tools/freshness.py
       - name: Source anchor format
         run: python3 tools/source_anchors.py --lint
+      - name: API list format
+        run: python3 tools/api_status.py --lint
       - name: Plugin versions bumped
         if: github.event_name == 'pull_request'
         run: python3 scripts/ci/check_plugin_versions.py --base "origin/${GITHUB_BASE_REF}"
   validate-codex:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Validate Codex assets
@@ -79,9 +85,10 @@ jobs:
         run: bash -n codex/install.sh
   validate-antigravity:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Validate Antigravity assets
@@ -92,9 +99,10 @@ jobs:
         run: bash -n antigravity/install.sh
   validate-antigravity-cli:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Antigravity CLI
         # The CDN sometimes serves the script gzip-encoded without being asked, which bash cannot read.
         run: curl -fsSL --compressed --retry 3 https://antigravity.google/cli/install.sh | bash
