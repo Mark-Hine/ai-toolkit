@@ -32,12 +32,12 @@ For a re-review, the caller also gives the prior findings table. Check each prio
 | Severity | Breach |
 | --- | --- |
 | Blocker | A correctness defect in UI code, such as a crash, a frozen or blank screen, or an error with no way forward |
-| Blocker | Text contrast below 3:1 (A11Y-1) |
-| Blocker | A target below 24 by 24 dp, pt or CSS px where the WCAG 2.5.8 spacing exception does not apply, or an iOS hit region below 28 by 28 pt (A11Y-3, A11Y-4, A11Y-5) |
+| Blocker | Text contrast below 3:1, unless A11Y-1 exempts the text |
+| Blocker | A target below 24 by 24 dp, pt or CSS px where no WCAG 2.5.8 exception applies, or an iOS hit region below 28 by 28 pt (A11Y-3, A11Y-4, A11Y-5) |
 | Blocker | Text clipped, overlapped or lost at 200% text size (A11Y-7) |
 | Blocker | A control or readable text under a system bar, cutout, Dynamic Island or home indicator (AND-2, IOS-3) |
-| Major | Body text contrast from 3:1 up to 4.5:1 (A11Y-1) |
-| Major | Control, focus or meaningful graphic contrast below 3:1 (A11Y-2) |
+| Major | Body text contrast from 3:1 up to 4.5:1, unless A11Y-1 exempts the text |
+| Major | Control, focus or meaningful graphic contrast below 3:1, unless A11Y-2 exempts it |
 | Major | An Android target from 24 up to 48 dp, or an iOS button hit region from 28 up to 44 pt (A11Y-3, A11Y-4) |
 | Major | Text clipped, overlapped or lost on iOS only above `accessibility-large`, which is about 200% (A11Y-7) |
 | Major | An interactive element without an accessible name or role (A11Y-8) |

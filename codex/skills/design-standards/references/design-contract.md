@@ -33,7 +33,7 @@ When a project has no `DESIGN.md`, draft one from the code before any design wor
 
 ## Template
 
-The YAML holds the values and the sections hold the reasons. Brand marks, Motion, References and Decisions are extra sections, which the format preserves. Keep the whole file to about 150 lines, because the pointer line loads it into every session.
+The YAML holds the values and the sections hold the reasons. Brand marks, References and Decisions are extra sections, which the format preserves. Keep the whole file to about 150 lines, because the pointer line loads it into every session.
 
 ```markdown
 ---
@@ -55,6 +55,10 @@ rounded:
   md: 8px
 spacing:
   "4": 1rem
+motion:
+  state-change:
+    duration: 100ms
+    timingFunction: ease-out
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
@@ -82,6 +86,9 @@ Shadows, or how the flat design shows hierarchy.
 ## Shapes
 Which radius each kind of element uses.
 
+## Motion
+What moves, what never moves and the reduced-motion behaviour, or the platform motion scheme.
+
 ## Components
 The components the product reuses and their variants.
 
@@ -90,9 +97,6 @@ Rules written as checks someone can observe, including corrections the user has 
 
 ## Brand marks
 Master file, clear space, minimum size, colour versions and misuses.
-
-## Motion
-Durations and easing, or the platform motion scheme.
 
 ## References
 The exemplars chosen as taste anchors, each with a link and what it is for.

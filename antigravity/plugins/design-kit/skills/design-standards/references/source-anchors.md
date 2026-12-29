@@ -77,9 +77,10 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 ## Material 3
 
 ### M3-SPACING
-- URL: https://m3.material.io/styles/spacing/overview
-- Quote: "Spacing units follow an 8dp scale."
-- Confirmed: 2026-11-23 (browser)
+- URL: https://m3.material.io/styles/spacing/tokens
+- Quote: "The main spacing units are multiples of 8dp"
+- Quote: "Values other than multiples of 8 are also used in layouts and Material components, like 2dp, 4dp, 6dp, and 10dp."
+- Confirmed: 2026-12-29 (browser)
 
 ### M3-TYPE
 - URL: https://m3.material.io/styles/typography/type-scale-tokens
@@ -114,8 +115,9 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 ### AND-16-LARGE
 - URL: https://developer.android.com/about/versions/16/behavior-changes-16
 - Quote: "For apps targeting Android 16 (API level 36), orientation, resizability, and aspect ratio restrictions no longer apply on displays with smallest width >= 600dp."
+- Quote: "Games (based on the android:appCategory flag)"
 - Quote: "Additionally, onBackPressed is not called and KeyEvent.KEYCODE_BACK is not dispatched anymore."
-- Confirmed: 2026-11-23 (html)
+- Confirmed: 2026-12-29 (html)
 
 ### AND-ADAPTIVE
 - URL: https://developer.android.com/jetpack/androidx/releases/compose-material3-adaptive
@@ -162,7 +164,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - URL: https://www.w3.org/TR/WCAG22/#contrast-minimum
 - Quote: "The visual presentation of text and images of text has a contrast ratio of at least 4.5:1, except for the following:"
 - Quote: "Large-scale text and images of large-scale text have a contrast ratio of at least 3:1;"
-- Confirmed: 2026-11-23 (html)
+- Quote: "or that are part of a picture that contains significant other visual content, have no contrast requirement."
+- Confirmed: 2026-12-29 (html)
 
 ### WCAG-1.4.4
 - URL: https://www.w3.org/TR/WCAG22/#resize-text
@@ -177,7 +180,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 ### WCAG-1.4.11
 - URL: https://www.w3.org/TR/WCAG22/#non-text-contrast
 - Quote: "The visual presentation of the following have a contrast ratio of at least 3:1 against adjacent color(s):"
-- Confirmed: 2026-11-23 (html)
+- Quote: "or where the appearance of the component is determined by the user agent and not modified by the author;"
+- Confirmed: 2026-12-29 (html)
 
 ### WCAG-1.4.12
 - URL: https://www.w3.org/TR/WCAG22/#text-spacing
@@ -198,7 +202,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 ### WCAG-2.5.8
 - URL: https://www.w3.org/TR/WCAG22/#target-size-minimum
 - Quote: "The size of the target for pointer inputs is at least 24 by 24 CSS pixels, except when:"
-- Confirmed: 2026-11-23 (html)
+- Quote: "The target is in a sentence or its size is otherwise constrained by the line-height of non-target text;"
+- Confirmed: 2026-12-29 (html)
 
 ### WCAG-4.1.2
 - URL: https://www.w3.org/TR/WCAG22/#name-role-value
@@ -208,9 +213,9 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 ## MDN
 
 ### MDN-LANDMARKS
-- URL: https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements#content_sectioning
-- Quote: "Content sectioning elements allow you to organize the document content into logical pieces."
-- Confirmed: 2026-11-23 (html)
+- URL: https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/landmark_role
+- Quote: "Every concrete landmark role has its corresponding HTML semantic element:"
+- Confirmed: 2026-12-29 (html)
 
 ### MDN-REDUCED-MOTION
 - URL: https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-motion
