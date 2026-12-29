@@ -644,6 +644,11 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - Quote: "Spring Boot's @MockBean and @SpyBean support has been removed in this release, in favor of @MockitoBean and @MockitoSpyBean support."
 - Confirmed: 2026-12-29 (html)
 
+### REST-TEMPLATE
+- URL: https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/client/RestTemplate.html
+- Quote: "as of 7.1, in favor of RestClient."
+- Confirmed: 2026-12-29 (html)
+
 ### METHOD-SECURITY
 - URL: https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html
 - Quote: "To use the @Secured annotation, you should first change your Method Security declaration to enable it like so:"
