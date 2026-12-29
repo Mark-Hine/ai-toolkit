@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import time
 import unittest
 import unittest.mock
 
@@ -65,7 +66,9 @@ class GuardTests(unittest.TestCase):
     def test_redirects_do_not_hide_a_bad_push(self):
         for command in ('git push origin main 2>&1', 'git push 2>&1', 'git push origin 2>&1',
                         'git push origin HEAD 2>/dev/null', 'git push origin feature/x --force 2>&1',
-                        'git push origin 2>x main'):
+                        'git push origin 2>x main', 'git 2>x push origin main', 'git <<X push origin main\nX',
+                        'git reset >x --hard', 'git push origin feat/x &>x --force', "bash 2>x -c 'git reset --hard'",
+                        'eval 2>x git reset --hard', 'git clean 2>&1 -fd'):
             with self.subTest(command=command):
                 self.assertIsNotNone(self.shell(command))
 
@@ -251,7 +254,74 @@ class GuardTests(unittest.TestCase):
         self.assertIsNotNone(self.shell('echo "$(git reset --hard)"'))
 
     def test_unterminated_heredoc_is_not_discarded(self):
-        self.assertIn('timeout 1 task', guard.shell_source("cat <<'EOF'\ntext\ntimeout 1 task"))
+        self.assertIsNotNone(self.shell("cat <<'EOF'\ntext\ntimeout 1 task"))
+
+    PUSH = 'git push origin main'
+
+    def test_message_blocks_do_not_hide_a_later_push(self):
+        for body in ("don't", 'say "can\'t load" once', '5" screens', 'an open ( bracket', 'a ` backtick', "it's # odd"):
+            for start in ('git commit -m "$(cat <<\'EOF\'\n%s\nEOF\n)"', "cat <<'EOF'\n%s\nEOF\ntrue", 'cat > a.md <<\\EOF\n%s\nEOF\ntrue'):
+                with self.subTest(body=body, start=start):
+                    self.assertIsNotNone(self.shell(start % body + ' && ' + self.PUSH))
+                    self.assertIsNone(self.shell(start % body + ' && git push origin fix/x:fix/x'))
+        # An expanding body runs its substitutions and nothing else.
+        self.assertIsNotNone(self.shell("cat <<EOF\ndon't\nEOF\n" + self.PUSH))
+        self.assertIsNotNone(self.shell("cat <<EOF\ndon't $(git reset --hard)\nEOF"))
+        self.assertIsNotNone(self.shell('cat <<EOF\nsay "$(git -C "a b" reset --hard)"\nEOF'))
+        self.assertIsNone(self.shell("cat <<EOF\ndon't git reset --hard, or \\`git clean -fd\\`\nEOF"))
+
+    def test_quoted_heredoc_markers_do_not_hide_commands(self):
+        for command in ("echo '<<X'\n%s\nX", 'echo "<<X"\n%s\nX', 'echo a # <<X\n%s\nX', 'cat <<<X\n%s\nX',
+                        'echo \\<<X\n%s\nX'):
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.shell(command % self.PUSH))
+
+    def test_split_and_nested_commands_are_read(self):
+        for command in ('git reset \\\n --hard', 'git reset \\\r\n --hard', 'git push origin feat/x \\\n  --force',
+                        'git push origin "ma\\\nin"', 'gh issue comment 1 -b fixes#12 && ' + self.PUSH,
+                        '``git clean -fd', '$()git reset --hard', 'echo "``" ``#b && ' + self.PUSH,
+                        'echo a\\\n#b && ' + self.PUSH, 'echo a\\ #b && ' + self.PUSH,
+                        'echo ${#name} && ' + self.PUSH, 'echo `%s`' % self.PUSH, 'echo "`%s`"' % self.PUSH,
+                        'echo "$(git -C $(pwd) push origin main)"', 'x=$(echo $(git reset --hard))',
+                        'echo "$(echo ")" && git reset --hard)"', 'echo $(( 1 + $(git reset --hard) ))',
+                        'echo "$(case "$x" in a) %s;; esac)"' % self.PUSH, "echo $'it\\'s' && " + self.PUSH,
+                        "bash -euo pipefail -c '%s'" % self.PUSH, "bash -o pipefail -c '%s'" % self.PUSH,
+                        "bash +e -c '%s'" % self.PUSH, "bash -c -e '%s'" % self.PUSH,
+                        "bash --rcfile x -c '%s'" % self.PUSH, 'git push origin $(git branch --show-current)'):
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.shell(command))
+
+    def test_text_that_only_names_a_blocked_command_is_allowed(self):
+        for command in ("git commit -m 'docs: say why `git reset --hard` is blocked'", 'command -v timeout',
+                        'command -V timeout && echo ok', "git status # don't git push origin main",
+                        'echo "\\`git reset --hard\\`"', "bash -euo pipefail script.sh '%s'" % self.PUSH,
+                        'echo "$(case "$x" in a) echo b;; esac)" && git status'):
+            with self.subTest(command=command):
+                self.assertIsNone(self.shell(command))
+
+    def test_unreadable_commands_are_refused_only_when_risky(self):
+        for command in ('echo "open && ' + self.PUSH, "echo 'open\ngit reset --hard", 'echo $(git clean -fd',
+                        'echo `git checkout .', "echo 'open; timeout 5 ls", 'git \\\n reset --hard\necho $(',
+                        'git re"set" --hard\necho $('):
+            with self.subTest(command=command):
+                self.assertIn('could not read', self.shell(command))
+        for command in ('echo "open', 'echo $(date', "echo 'digit pushes"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.shell(command))
+
+    def test_monitor_commands_are_checked(self):
+        event = {'tool_name': 'Monitor', 'tool_input': {'command': self.PUSH, 'description': 'x'}}
+        self.assertIsNotNone(guard.check(event))
+        self.assertIsNone(guard.check({'tool_name': 'Monitor', 'tool_input': {'command': 'tail -f build.log'}}))
+        self.assertIsNotNone(guard.check({'tool_name': 'Monitor', 'tool_input': {'command': './gradlew test'}},
+                                         'android-researcher'))
+
+    def test_long_commands_are_read_well_inside_the_hook_timeout(self):
+        body = '\n'.join(f'- Line {n} says what changed in `file{n}.kt`, and "why".' for n in range(5000))
+        started = time.perf_counter()
+        self.assertIsNone(self.shell("gh pr create --title x --body '" + body + "'"))
+        self.assertIsNone(self.shell("gh pr create --body-file - <<'EOF'\n" + body + '\nEOF'))
+        self.assertLess(time.perf_counter() - started, 3)
 
     def test_specialists_can_read_required_files(self):
         for role in ('android-researcher', 'android-verifier', 'ios-researcher', 'ios-verifier',
