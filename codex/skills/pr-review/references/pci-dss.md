@@ -1,5 +1,5 @@
 ---
-verified: 2026-12-29
+verified: 2026-09-16
 sources:
   - https://www.pcisecuritystandards.org/document_library/
   - https://www.pcisecuritystandards.org/faqs/1573/

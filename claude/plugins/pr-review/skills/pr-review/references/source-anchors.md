@@ -432,7 +432,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 ### METRICKIT
 - URL: https://developer.apple.com/documentation/metrickit
 - Quote: "MetricKit provides on-device app diagnostics and power and performance metrics the system captures."
-- Confirmed: 2026-11-23 (apple-json)
+- Quote: "The system delivers metric reports about the previous 24 hours to your app at most once per day. Diagnostic reports arrive immediately in iOS 15 and later"
+- Confirmed: 2026-12-29 (apple-json)
 
 ## React and Next.js pack
 

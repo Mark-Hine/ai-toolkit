@@ -347,7 +347,7 @@ The sentence each key rests on, and the date it was last confirmed on the live p
 | [SAFE-COLLECT] | https://medium.com/androiddevelopers/a-safer-way-to-collect-flows-from-android-uis-23080b1f8bda. Channel-backed flows are not safe to collect without lifecycle awareness |
 | [COROUTINES] | https://developer.android.com/kotlin/coroutines/coroutines-best-practices. Main-safety is the data layer's job. Inject dispatchers, and avoid GlobalScope/hardcoded Dispatchers |
 | [BANES-STABILITY] | https://chrisbanes.me/posts/composable-metrics/ |
-| [PLAY-INTEGRITY] | https://developer.android.com/google/play/integrity/overview, device/app/account integrity verdicts (replaces the decommissioned SafetyNet Attestation). Enforce server-side |
+| [PLAY-INTEGRITY] | https://developer.android.com/google/play/integrity/overview, device/app/account integrity verdicts (replaces SafetyNet Attestation, whose calls all fail since 2025-01-31, https://groups.google.com/g/safetynet-api-clients/c/qcMXTCpHReg). Enforce server-side |
 | [DATASTORE] | https://developer.android.com/topic/libraries/architecture/datastore, modern replacement for SharedPreferences. Plain DataStore does not encrypt, so encrypt secrets with `datastore-tink` (1.3.0 and later, see the [release notes](https://developer.android.com/jetpack/androidx/releases/datastore)) under a Keystore key (STORAGE-1) |
 | [MASVS] | https://mas.owasp.org/MASVS/ (v2.1.0) |
 | [MASTG] | https://mas.owasp.org/MASTG/ (cite the version shown on the site at review time), incl. MASTG-KNOW-0015 (cert pinning), MASTG-TEST-0244 (missing pinning, Android) |

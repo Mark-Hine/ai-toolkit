@@ -182,7 +182,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 ### COCOAPODS-SPECS-REPO
 - URL: https://blog.cocoapods.org/CocoaPods-Specs-Repo/
 - Quote: "Infrastructure like the Specs repo and the CDN would still operate as long as GitHub and jsDelivr continue to exist, which is pretty likely to be a very long time."
-- Confirmed: 2026-11-23 (html)
+- Quote: "CocoaPods trunk is now read-only."
+- Confirmed: 2026-12-29 (html)
 
 ### POD-INSTALL-VS-UPDATE
 - URL: https://guides.cocoapods.org/using/pod-install-vs-update.html
