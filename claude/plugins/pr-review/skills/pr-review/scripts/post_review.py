@@ -14,7 +14,9 @@ Nothing is posted, and no vote is cast, unless the PR's latest commit is the rev
 `scope.source_head`, or when a finding reuses the ID of a different finding already on the PR.
 
 A thread a human resolved as won't fix or by design is never reopened, and a human-resolved
-Question thread counts as answered and stops gating the vote.
+Question thread counts as answered and stops gating the vote. A finding whose rest was re-graded
+into another one names it in `regraded_to`. It stops gating, and its thread is closed with a reply
+that names the successor, which gates by its own severity and status.
 
 The core (findings -> intended actions) is host-neutral. Each host adapter maps its own thread
 statuses onto `active`, `bot_resolved` and `human_resolved`, and the neutral vote onto its own.
@@ -69,7 +71,7 @@ SUMMARY_ID = "summary"
 _MARKER = r"(?:_pr-review (summary|[BQMN]\d+)(?: · [^\n]*)?_|\[pr-review:([^\]\s]+)\])\s*\Z"
 FOOTER_LINE_RE = re.compile(r"(?:\A|\n)" + _MARKER)
 STATUS_REPLY_RE = re.compile(r"\A(?:Verified fixed at|Retracted\.|Still open at|Regressed at|Partial at|"
-                             r"Marked (?:regressed|partial) at) [^\n]* " + _MARKER)
+                             r"Marked (?:regressed|partial) at|Re-graded as \S+ at) [^\n]* " + _MARKER)
 
 # Finding statuses that still count against the PR. A regressed or partial fix gates like an open one.
 GATING = {"open", "regressed", "partial"}
@@ -91,6 +93,12 @@ DRY_RUN_ATTACHMENT = "DRY-RUN-ATTACHMENT/{name}"
 # ---------------------------------------------------------------------------------------------
 # Core: bodies, markers, validation, vote, reconciliation. Host-neutral.
 # ---------------------------------------------------------------------------------------------
+
+def outstanding(f):
+    """Whether a finding still counts against the PR itself. One re-graded into another finding does not,
+    because its successor counts instead."""
+    return f.get("status", "open") in GATING and not f.get("regraded_to")
+
 
 def marker_of(content):
     """Return the finding ID or 'summary' a comment is tagged with, or None."""
@@ -141,13 +149,14 @@ def thread_mentions(thread, text):
 # resolved by the poster. Otherwise a person resolved it, which neither host's status records:
 # Azure DevOps sets the same `fixed` status whoever clicks Resolve, and an Actions GITHUB_TOKEN
 # cannot always say who it is.
-RESOLVING = ("Verified fixed at", "Retracted.")
+RESOLVING = ("Verified fixed at", "Retracted.", "Re-graded as")
 REOPENING = ("Still open at", "Regressed at", "Partial at")
 # A --no-footers reply has no marker, so only the poster's exact sentence counts. A person who
 # writes "Verified fixed at ..." in their own words has resolved the thread themselves.
 _SHA = r"`[0-9a-fA-F]*`"
 RESOLVING_EXACT = re.compile(r"^(?:Verified fixed at %s \(criterion met\)\.|Retracted\. This finding was wrong, "
-                             r"see the review document for the correction\.)$" % _SHA)
+                             r"see the review document for the correction\.|"
+                             r"Re-graded as \S+ at %s\. The rest of this finding is tracked there\.)$" % (_SHA, _SHA))
 REOPENING_EXACT = re.compile(r"^(?:Still open at %s, re-verified against its criterion\.|"
                              r"(?:Regressed|Partial) at %s\. The fix no longer holds\.)$" % (_SHA, _SHA))
 
@@ -155,7 +164,7 @@ REOPENING_EXACT = re.compile(r"^(?:Still open at %s, re-verified against its cri
 def poster_reply(body, prefixes, exact):
     """A status reply of the poster's: tagged with a footer, or exactly the poster's sentence."""
     body = body or ""
-    return bool(marker_of(body) and any(p in body for p in prefixes)) or bool(exact.match(body.strip()))
+    return bool(marker_of(body) and body.lstrip().startswith(prefixes)) or bool(exact.match(body.strip()))
 
 
 def resolved_by_poster(bodies):
@@ -350,13 +359,14 @@ def summary_body(doc, threads_by_id=None, outside=(), parts=SUMMARY_PARTS):
             where = f"`{f.get('file', '')}:{f.get('line', '')}`"
             if f["id"] in outside_ids:
                 where += " (outside the diff, see below)"
+            status = f"re-graded as {f['regraded_to']}" if f.get("regraded_to") else f.get("status", "open")
             lines.append(f"| {fid} | {SEVERITY[f['severity']][0]} | {cell(f.get('title', ''))} "
-                         f"| {cell(where)} | {f.get('status', 'open')} |")
+                         f"| {cell(where)} | {status} |")
         lines.append("")
     else:
         lines += ["No blockers, questions or majors.", ""]
 
-    open_outside = [f for f in outside if f.get("status", "open") in GATING]
+    open_outside = [f for f in outside if outstanding(f)]
     if open_outside:
         lines.append("**Outside the diff.** These sit in files this PR does not change, or at lines the host "
                      "cannot anchor, so they have no thread:")
@@ -364,7 +374,7 @@ def summary_body(doc, threads_by_id=None, outside=(), parts=SUMMARY_PARTS):
                   f"{f['pr_comment']}" for f in open_outside]
         lines.append("")
 
-    nits = [f for f in doc["findings"] if f["severity"] == "nit" and f.get("status", "open") in GATING]
+    nits = [f for f in doc["findings"] if f["severity"] == "nit" and outstanding(f)]
     if nits:
         lines.append("**Nits** (optional, no thread to resolve):")
         lines += [f"- **{f['id']}** {f.get('title', '')}, `{f.get('file', '')}:{f.get('line', '')}`. "
@@ -427,6 +437,35 @@ def evidence_problems(f, base_dir=None):
     return problems
 
 
+def regrade_problems(doc):
+    """Problems with `regraded_to`. A wrong one would lift a blocker with nothing left to track its rest."""
+    findings = doc.get("findings", [])
+    by_id = {f.get("id"): f for f in findings}
+    problems = []
+    for f in findings:
+        fid, successor, status = f.get("id", "?"), f.get("regraded_to"), f.get("status", "open")
+        if successor is None:
+            continue
+        if not isinstance(successor, str) or successor not in by_id:
+            problems.append(f"{fid}: regraded_to {successor!r} is not the ID of a finding in this file")
+            continue
+        if status in STATUSES - GATING:
+            problems.append(f"{fid}: regraded_to needs the status open, partial or regressed, not {status!r}")
+        if by_id[successor].get("status") == "retracted":
+            problems.append(f"{fid}: regraded_to {successor} is retracted, so nothing tracks the rest of {fid}")
+        seen, step, last = set(), successor, successor
+        while isinstance(step, str) and step in by_id and step not in seen:
+            seen.add(step)
+            last, step = step, by_id[step].get("regraded_to")
+        if fid in seen:
+            problems.append(f"{fid}: regraded_to leads back to {fid}")
+        elif (f.get("severity") == "blocker" and by_id[last].get("severity") == "question" and outstanding(by_id[last])
+              and doc.get("verdict") != "request_changes"):
+            problems.append(f"verdict {doc.get('verdict')!r} but question {last} carries the rest of blocker {fid} and is "
+                            f"still {by_id[last].get('status', 'open')}. Set it to fixed once it is answered, or use request_changes")
+    return problems
+
+
 def validate(doc, base_dir=None):
     """Reject a document the poster cannot act on safely. Returns a list of problems."""
     problems = []
@@ -439,8 +478,8 @@ def validate(doc, base_dir=None):
     ids = [f.get("id") for f in doc.get("findings", [])]
     problems += [f"{fid}: used by {ids.count(fid)} findings. Every finding needs its own ID"
                  for fid in dict.fromkeys(ids) if ids.count(fid) > 1]
-    gating_blockers = [f["id"] for f in doc.get("findings", [])
-                       if f.get("severity") == "blocker" and f.get("status", "open") in GATING]
+    problems += regrade_problems(doc)
+    gating_blockers = [f["id"] for f in doc.get("findings", []) if f.get("severity") == "blocker" and outstanding(f)]
     if gating_blockers and doc.get("verdict") != "request_changes":
         problems.append(f"verdict {doc.get('verdict')!r} but blockers still gate: {', '.join(gating_blockers)}")
     for key in ("checked", "not_checked"):
@@ -456,14 +495,14 @@ def compute_vote(doc, by_marker, reject):
     suggestions = False
     for f in doc["findings"]:
         status = f.get("status", "open")
-        if status not in GATING:
+        if not outstanding(f):
             continue
         if f["severity"] == "blocker":
             gating = True  # a human disposition on the thread never lifts a Blocker
         elif f["severity"] == "question":
             t = by_marker.get(f["id"])
-            answered = status == "open" and t is not None and t.get("status") in (BOT_RESOLVED, HUMAN_RESOLVED)
-            gating = gating or not answered  # an unanswered Q gates, a resolved thread answers it
+            answered = status == "open" and t is not None and t.get("status") == HUMAN_RESOLVED
+            gating = gating or not answered  # an unanswered Q gates, and only a person resolving its thread answers it
         else:
             suggestions = True
     if gating:
@@ -576,8 +615,7 @@ def git_changed_files(doc, checkout):
 
 
 def needs_thread(f, by_marker):
-    return (by_marker.get(f["id"]) is None and f.get("status", "open") in GATING
-            and f["severity"] != "nit")
+    return by_marker.get(f["id"]) is None and outstanding(f) and f["severity"] != "nit"
 
 
 def plan_anchors(doc, by_marker, changed):
@@ -638,13 +676,15 @@ def reconcile(host, doc, by_marker, base_dir=None, footers=True, threads_by_id=N
     threads_by_id = {} if threads_by_id is None else threads_by_id
     anchors = anchors or {}
     outside = []
-    for f in doc["findings"]:
+    # Re-graded findings go last, so a run that fails partway never closes one before its successor's thread exists.
+    # A successor that lives only in the summary is posted after this loop, and a re-run repairs a failure there.
+    for f in sorted(doc["findings"], key=lambda f: bool(f.get("regraded_to"))):
         t = by_marker.get(f["id"])
-        status = f.get("status", "open")
+        status, successor = f.get("status", "open"), f.get("regraded_to")
         tag = REPLY_FOOTER.format(id=f["id"]) if footers else ""
         if t is None:
-            # Nits live in the summary only. Fixed or retracted findings that never had a thread need none.
-            if status in GATING and f["severity"] != "nit":
+            # Nits live in the summary only. Fixed, retracted or re-graded findings that never had a thread need none.
+            if outstanding(f) and f["severity"] != "nit":
                 anchor = anchors.get(f["id"], (f.get("file"), f.get("line"), None))
                 if anchor is None:
                     outside.append(f)
@@ -659,16 +699,26 @@ def reconcile(host, doc, by_marker, base_dir=None, footers=True, threads_by_id=N
             continue
         threads_by_id[f["id"]] = t
         tstatus = t.get("status")
+        if successor:
+            # A thread a person resolved gets no reply, because the reply would mark it as the poster's to reopen.
+            regraded = f"Re-graded as {successor} at"
+            closing = next((c for c in reversed(t["comments"]) if poster_reply(c, RESOLVING, RESOLVING_EXACT)), "")
+            if tstatus == ACTIVE or tstatus == BOT_RESOLVED and not closing.lstrip().startswith(regraded):
+                host.reply(t, f"{regraded} `{head}`. The rest of this finding is tracked there. {tag}".rstrip())
+            if tstatus == ACTIVE:
+                host.set_status(t, "closed")
+            continue
         if tstatus == HUMAN_RESOLVED:
             if status in ("regressed", "partial") and not thread_mentions(t, f"Marked {status}"):
                 host.reply(t, f"Marked {status} at `{head}`. Left as the reviewer disposed it. {tag}".rstrip())
             continue  # a human closed this conversation; never reopen it
-        if status == "open" and tstatus == BOT_RESOLVED and f["severity"] != "question":
+        # Reopening sets the status first. A "Still open" reply on a thread that stayed closed reads as a person's answer.
+        if status == "open" and tstatus == BOT_RESOLVED:
+            host.set_status(t, "active")
             host.reply(t, f"Still open at `{head}`, re-verified against its criterion. {tag}".rstrip())
-            host.set_status(t, "active")
         elif status in ("regressed", "partial") and tstatus == BOT_RESOLVED:
-            host.reply(t, f"{status.capitalize()} at `{head}`. The fix no longer holds. {tag}".rstrip())
             host.set_status(t, "active")
+            host.reply(t, f"{status.capitalize()} at `{head}`. The fix no longer holds. {tag}".rstrip())
         elif status == "fixed" and tstatus == ACTIVE:
             host.reply(t, f"Verified fixed at `{head}` (criterion met). {tag}".rstrip())
             host.set_status(t, "resolved")

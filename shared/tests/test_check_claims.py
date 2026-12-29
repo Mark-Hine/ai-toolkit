@@ -43,7 +43,6 @@ class ClaimTests(unittest.TestCase):
         (self.repo / 'src/Extra.kt').write_text('x\n')
         self.git('add', '-A')
         self.git('commit', '-q', '-m', 'tidy')
-        self.sha = self.git('rev-parse', '--short=9', 'HEAD')
         self.review = self.root / 'review'
         (self.review / 'out').mkdir(parents=True)
         (self.review / 'out/junit.xml').write_text(JUNIT)
@@ -97,11 +96,16 @@ class ClaimTests(unittest.TestCase):
 
     def test_a_commit_described_by_the_wrong_change_fails(self):
         # PR 79796 said a commit moved the Notification inbox endpoint. It moved the plans endpoints.
-        wrong = self.claim('the move arrived in %s' % self.sha, 'git show HEAD~1 -- src/Service.kt', 'notification')
-        self.assertEqual(1, len(self.errors(wrong)))
-        right = self.claim('the move arrived in %s' % self.sha, 'git show %s~1 -- src/Service.kt' % self.sha,
-                           'v1-2/transaction/plans')
-        self.assertEqual([], self.results(right))
+        # A tag stands in for the short hash, so the case does not depend on the hash git gives this run's commit.
+        # About 1.5% of 9-character hashes hold no letter, and those read like a count.
+        for sha in ('abc1234ef', '256324810'):
+            with self.subTest(sha=sha):
+                self.git('tag', sha)
+                wrong = self.claim('the move arrived in %s' % sha, 'git show HEAD~1 -- src/Service.kt', 'notification')
+                self.assertEqual(1, len(self.errors(wrong)))
+                right = self.claim('the move arrived in %s' % sha, 'git show %s~1 -- src/Service.kt' % sha,
+                                   'v1-2/transaction/plans')
+                self.assertEqual([], self.results(right))
 
     def test_a_saved_output_file_can_back_a_claim(self):
         doc = {'claims': [{'text': '2 tests ran', 'source': 'out/junit.xml', 'expected': 'tests="2"'}],
@@ -310,14 +314,50 @@ class ClaimTests(unittest.TestCase):
         warnings = [m for level, _, m in self.results(doc) if level == 'warn']
         self.assertEqual(['uncovered number 15', 'uncovered number 2'], [w.split(':')[0] for w in warnings])
 
+    def coverage(self, text, command, expected):
+        """The warnings for one claim whose text is `text`, without running its command."""
+        return [m.split(':')[0] for level, _, m in self.results(self.claim(text, command, expected), run_commands=False)
+                if level == 'warn']
+
+    def test_an_all_digit_sha_is_covered_like_any_other_sha(self):
+        text = 'the move arrived in 256324810'
+        for command, expected in (('git show 256324810~1 -- src/Service.kt', 'plans'),
+                                  ('git log 13da212b..256324810 --format=%s', 'tidy'),
+                                  ('git show 25632481 --stat', 'Service.kt'),
+                                  ('git show 2563248109ab4c --stat', 'Service.kt'),
+                                  ('git rev-parse HEAD', '2563248109ab4c3d2e1f00112233445566778899')):
+            with self.subTest(command=command):
+                self.assertEqual([], self.coverage(text, command, expected))
+        for command, expected in (('git show 13da212b -- src/Service.kt', 'plans'), ('git log --format=%s', 'tidy')):
+            with self.subTest(command=command):
+                self.assertEqual(['uncovered number or sha 256324810'], self.coverage(text, command, expected))
+
+    def test_a_long_count_still_needs_an_output_that_holds_it(self):
+        self.assertEqual([], self.coverage('12345678 rows', 'wc -l rows.csv', '12345678'))
+        for text, command, expected in (
+                ('12345678 rows', 'wc -c rows.csv', '1234567'),           # one digit short of the count
+                ('12345678 rows', 'wc -c rows.csv', '123456789'),         # and one digit over it
+                ('12345678 rows', 'git show 13da212b --stat', '3'),
+                ('12345678 rows', 'git log --max-count=12345678', '3'),   # an option's value is not a commit
+                ('12345678 rows', 'cat out/12345678', '3')):              # nor is a file name
+            with self.subTest(command=command, expected=expected):
+                self.assertEqual(['uncovered number or sha 12345678'], self.coverage(text, command, expected))
+        # A separator, or fewer than 7 digits, can only be a count.
+        self.assertEqual(['uncovered number 1234567'], self.coverage('1,234,567 rows', 'git show 1234567', '3'))
+        self.assertEqual(['uncovered number 123456'], self.coverage('123456 rows', 'git show 123456', '3'))
+        doc = {'findings': [{'id': 'M1', 'finding': '12345678 rows were lost.'}]}
+        self.assertIn('uncovered number or sha 12345678', self.results(doc)[0][2])
+
     def test_labels_dates_keys_versions_and_citations_are_not_counts(self):
         text = ('PR 79388 for ABC-11572 on 2026-12-08 at release 1.2, 4.5:1 contrast, emulator-5554, API 36, '
                 'Release December 8, 90-day plans, M1 and `Foo.kt:242`.')
         self.assertEqual([], list(check_claims.facts(text)))
 
     def test_pinned_shas_need_no_claim(self):
-        doc = {'scope': {'source_head': 'cb562f0ea272518d', 'churn_note': 'pinned at cb562f0ea.'}}
-        self.assertEqual([], self.results(doc))
+        for head, short in (('cb562f0ea272518d', 'cb562f0ea'), ('256324810272518d', '256324810')):
+            with self.subTest(short=short):
+                doc = {'scope': {'source_head': head, 'churn_note': 'pinned at %s.' % short}}
+                self.assertEqual([], self.results(doc))
 
     def test_a_label_word_counts_only_right_beside_the_number(self):
         self.assertEqual(['31'], [v for _, _, k, v in check_claims.facts('On Android, 31 commits landed.')])

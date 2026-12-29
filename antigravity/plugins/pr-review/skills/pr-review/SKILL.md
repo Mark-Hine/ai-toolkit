@@ -278,7 +278,7 @@ Render the document **from `findings.json`** per `references/template.md`, secti
 Check before delivering:
 
 - Verdict matches the register (any B or unanswered Q that is open, regressed or partial ⇒ Request
-  changes).
+  changes, except one with `regraded_to`, whose successor counts instead).
 - Scope statement present and correct for the mode, and commit range and counts accurate.
 - **JSON↔document parity**: every finding ID in the JSON appears in the document and vice versa,
   and in the At a glance table exactly once.
@@ -330,7 +330,8 @@ these pages by hand.
 1. Re-verify **every prior Blocker at the new head first**. The Blockers' status is the headline.
 2. **Then every other open finding** against its `verify_fixed_when` criterion. Every status,
    `fixed | open | regressed | partial`, cites `file:line` evidence at the new head
-   (protocol.md §10, §18).
+   (protocol.md §10, §18). When what remains of a finding belongs at another severity, add it as a
+   new finding and name that one in the old finding's `regraded_to` (output.md).
 3. Review only `OLD_HEAD..NEW_HEAD` (Phases 2 to 3.5 machinery, scaled down). Verify that claimed
    fixes actually fix, and that they don't regress a neighbouring path.
 4. **Ask which framing** the user wants: an addendum (prior IDs untouched, new findings take the
