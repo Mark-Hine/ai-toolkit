@@ -251,17 +251,28 @@ def shell_reason(command):
 
 
 def unquoted(command):
-    """The command with quoted text masked, except for what the shell still expands inside double quotes."""
+    """The command with literal text masked as %, keeping what the shell still expands inside double quotes."""
     def mask(match):
         text = match[0]
         if text[0] == '\\':
-            return 'Q' if text[1] in ' \t' else text
+            return '%' if text[1] in ' \t()' else text
         if text[0] == '$':  # $'...' and $"..." follow other quoting rules, so they count as substitution.
             return '`'
         if text[0] == "'":
-            return re.sub(r'[^\n]', 'Q', text[1:-1])
-        return re.sub(r'(\$\(|[`\n])|[;&|<>(){}\s]', lambda char: char[1] or 'Q', text[1:-1])
+            return re.sub(r'[^\n]', '%', text[1:-1])
+        # A $ that no name or special parameter follows is literal, as at the end of a search pattern.
+        return re.sub(r'(\$\(|[`\n])|[;&|<>(){}\s]|\$(?![\w{@*#?$!+=~^-])', lambda char: char[1] or '%', text[1:-1])
     return re.sub(r"""\\.|\$['"]|'[^']*'|"(?:\\.|[^"\\])*\"""", mask, command, flags=re.S)
+
+
+def hidden_syntax(masked):
+    """Whether unquoted text can run another command or build an argument that the token checks never see."""
+    # In zsh, =(...) and a glob qualifier such as *(e:...:) run their text, so every unquoted bracket is refused.
+    if re.search(r'[;&|<>()`\n]', masked):
+        return True
+    # Braces and variables are fine in a word that starts with a plain character or $NAME/, because the shell cannot
+    # turn that word into an option. In any other word they could spell one, as in {--pre=x,y} or --p$X""re=x.
+    return bool(re.search(r'(?<!\S)(?![\w./~*]|\$\w+/)\S*[{$]', masked))
 
 
 def grep_allowed(args):
@@ -292,13 +303,9 @@ def grep_allowed(args):
 
 def search_allowed(command, tokens):
     """One local grep or rg. Quoted text may hold shell syntax, because no second shell reads it."""
-    masked = unquoted(command)
-    if re.search(r'[;&|<>()`\n]', masked):
-        return False
-    # The shell can expand unquoted braces or a leading variable into an option that the token check never sees.
     # Braces are safe in a file filter, because every word they expand to is still a file filter.
-    words = re.sub(r'(?<!\S)--(?:include|exclude|exclude-dir)=\S*', '', masked)
-    if re.search(r'\{|(?<!\S)\$(?!HOME/)', words):
+    masked = re.sub(r'(?<!\S)--(?:include|exclude|exclude-dir)=[^\s;&|<>()`]*', '', unquoted(command))
+    if hidden_syntax(masked):
         return False
     return grep_allowed(tokens[1:]) if tokens[0] == 'grep' else read_command(tokens)
 
@@ -523,7 +530,8 @@ def role_reason(role, command):
         return 'Specialist command could not be parsed.'
     if tokens[:1] in (['grep'], ['rg']):
         return None if search_allowed(command, tokens) else SEARCH_REASON
-    if re.search(r'[;&|<>`\n]|\$\(', command):
+    # Quoted syntax is refused too, because some of these commands, such as adb shell, pass text to a second shell.
+    if re.search(r'[;&|<>`\n]|\$\(', command) or hidden_syntax(unquoted(command)):
         return 'Specialist agents use single commands without shell chaining, redirection or substitution.'
     if read_command(tokens):
         return None
