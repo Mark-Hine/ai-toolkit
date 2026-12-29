@@ -19,7 +19,7 @@ Base URL `https://developer.apple.com/design/human-interface-guidelines/`. Pages
 | HIG-TYPOGRAPHY | `/typography` | built-in text styles, the size and leading table |
 | HIG-HAPTICS | `/playing-haptics` | use haptics consistently and sparingly |
 | HIG-APP-ICONS | `/app-icons` | 1024 by 1024 px, as layers in Icon Composer or as one flat image, the default, dark, clear and tinted appearances, effects the system adds, text only when essential |
-| HIG-LAYOUT | `/layout` | safe areas, layout margins, no spacing grid |
+| HIG-LAYOUT | `/layout` | safe areas, layout margins, no spacing grid for iOS |
 | HIG-COLOR | `/color` | semantic colours, dark and increased-contrast variants |
 | HIG-WRITING | `/writing` | verbs on buttons and links, consistent capitalisation for each element type, error messages, avoiding "we" |
 | HIG-MOTION | `/motion` | motion added on purpose, no custom motion on frequent interactions, motion people can cancel |
@@ -30,7 +30,7 @@ Base URL `https://m3.material.io/`. Pages render client-side and return only a t
 
 | Key | Page | Authoritative for |
 | --- | --- | --- |
-| M3-SPACING | `/styles/spacing/overview` | "Spacing units follow an 8dp scale" |
+| M3-SPACING | `/styles/spacing/tokens` | multiples of 8 dp, and the values between them such as 2, 4, 6 and 10 dp |
 | M3-TYPE | `/styles/typography/type-scale-tokens` | the type roles, cross-checked against the Compose Material 3 typography page |
 | M3-COLOR | `/styles/color/roles` | colour roles |
 | M3-MOTION | `/styles/motion/overview/how-it-works` | motion schemes, spatial and effects springs |
@@ -49,7 +49,7 @@ Base URL `https://developer.android.com/`.
 | AND-EDGE | `/develop/ui/compose/system/insets` | edge to edge and insets |
 | AND-FONT-SCALE | `/about/versions/14/features#non-linear-font-scaling` | font scaling to 200% |
 | AND-ADAPTIVE-ICON | `/develop/ui/views/launch/icon_design_adaptive` | 108 by 108 dp layers, a logo of 48 to 66 dp inside the masked viewport, the monochrome layer for themed icons, automatic theming from Android 16 QPR 2 |
-| AND-ANIM-SCALE | `/reference/android/animation/ValueAnimator#areAnimatorsEnabled()` | the system-wide animator switch that the Remove animations setting turns off |
+| AND-ANIM-SCALE | `/reference/android/animation/ValueAnimator#areAnimatorsEnabled()` | the system-wide animator switch, which is off at animator duration scale 0 or under Battery Saver |
 
 ## WCAG 2.2
 
@@ -72,7 +72,7 @@ W3C Recommendation, current edition dated 2024-12-12. One key per success criter
 
 | Key | URL |
 | --- | --- |
-| MDN-LANDMARKS | https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements#content_sectioning |
+| MDN-LANDMARKS | https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/landmark_role |
 | MDN-REDUCED-MOTION | https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-motion |
 | MDN-CLAMP | https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/clamp |
 | MDN-CONTAINER | https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Containment/Container_queries |
@@ -88,7 +88,7 @@ W3C Recommendation, current edition dated 2024-12-12. One key per success criter
 | Hurff | https://www.scotthurff.com/posts/why-your-user-interface-is-awkward-youre-ignoring-the-ui-stack/ (2015-08-17), the UI Stack |
 | Butterick | https://practicaltypography.com/line-length.html |
 | Bringhurst | The Elements of Typographic Style, a book with no URL |
-| Google-DM | https://github.com/google-labs-code/design.md, the DESIGN.md format (alpha) and its `@google/design.md` CLI, read through `design.md spec` at version 0.4.0 |
+| Google-DM | https://github.com/google-labs-code/design.md, the DESIGN.md format (alpha) and its `@google/design.md` CLI, read through `design.md spec` at version 0.5.0 |
 | Vercel-DM | https://vercel.com/blog/how-our-agents-build-on-brand-pages-with-design-md (2026-08-31), design.md guidance plus a bounded stylesheet plus deterministic checks, 39 against 91 known failures |
 | Tuch-2012 | https://research.google/pubs/the-role-of-visual-complexity-and-prototypicality-regarding-first-impression-of-websites-working-towards-understanding-aesthetic-judgments/, Tuch and others in the International Journal of Human-Computer Studies 70(11), DOI 10.1016/j.ijhcs.2012.06.003 |
 | EM-FAVICON | https://evilmartians.com/chronicles/how-to-favicon-in-2021-six-files-that-fit-most-needs, now titled "How to Favicon in 2026: Three files that fit most needs" and updated 2026-01-21 |

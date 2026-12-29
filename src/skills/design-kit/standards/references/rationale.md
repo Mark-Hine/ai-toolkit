@@ -23,7 +23,7 @@ The 2026-09-29 audit found no external source for glow borders, pill badges or n
 
 ## DIR-6 (Tuch-2012)
 
-Tuch and others showed people websites for 50 ms. Pages with low visual complexity and high prototypicality were rated the most appealing, where prototypicality means the page looks like what people expect of its kind. Anthropic's post shows that model output converges in the identity layer, through default fonts, palettes and motion. So distinctiveness belongs in type, colour, imagery, iconography and voice, while navigation, layout and controls stay familiar.
+Tuch and others showed people website screenshots for 17 to 1000 ms, and the effect appeared within 17 ms. Pages with low visual complexity and high prototypicality were rated the most appealing, where prototypicality means the page looks like what people expect of its kind. Anthropic's post shows that model output converges in the identity layer, through default fonts, palettes and motion. So distinctiveness belongs in type, colour, imagery, iconography and voice, while navigation, layout and controls stay familiar.
 
 ## DIR-7 (HIG-MOTION, Anthropic-FDS)
 
@@ -37,7 +37,7 @@ An unrequested change to a shared token, component or brand asset alters screens
 
 ## SYS-1 to SYS-3 (Google-DM, Vercel-DM, House)
 
-Google's DESIGN.md is an open format with YAML tokens, eight ordered prose sections and a CLI that lints, diffs and exports it. Unknown sections are preserved, so a project can add Brand marks and Decisions sections. The format gives no workflow for keeping the file and the code in sync, which is what SYS-2 adds. A project whose instructions already name a contract elsewhere, such as `docs/DESIGN.md`, keeps it there, because its instructions and history link to that path.
+Google's DESIGN.md is an open format with YAML tokens, 10 ordered prose sections and a CLI that lints, diffs and exports it. Unknown sections are preserved, so a project can add Brand marks and Decisions sections. The format gives no workflow for keeping the file and the code in sync, which is what SYS-2 adds. A project whose instructions already name a contract elsewhere, such as `docs/DESIGN.md`, keeps it there, because its instructions and history link to that path.
 
 Vercel generated pages with and without a design.md, a bounded stylesheet and deterministic checks, and counted 39 known failures against 91. The sample was three desktop scenarios, and the checks catch only failures someone has written down. The house treats the result as evidence for the contract and for SYS-3, not as a measure of taste. Vercel's advice to encode each correction in the layer that enforces it is SYS-3.
 
@@ -45,7 +45,7 @@ The use, extend and change classes and the approval board are house decisions. T
 
 ## SPC-3, SPC-4, SPC-5 (House)
 
-Material 3 defines an 8 dp scale. HIG defines no grid at all. A 4 or 8 unit token scale on iOS and the web matches the Android scale, so one design file can serve every platform. SPC-4's proximity bands are a house convention. SPC-5 exists because a literal such as 11 or 23 is where accidental spacing shows up.
+Material 3 defines an 8 dp scale. HIG defines no spacing grid for iOS. A 4 or 8 unit token scale on iOS and the web matches the Android scale, so one design file can serve every platform. SPC-4's proximity bands are a house convention. SPC-5 exists because a literal such as 11 or 23 is where accidental spacing shows up.
 
 ## TYP-3 (Bringhurst, Butterick, WCAG-1.4.8)
 
@@ -67,7 +67,7 @@ WCAG 2.5.5 is level AAA. The AA floor is 24 by 24 CSS px in 2.5.8, which is A11Y
 
 ## WEB-6 (EM-FAVICON, House)
 
-MDN names no required icon sizes and defers to each platform. The Evil Martians guide, updated in January 2026, recommends three browser files. They are a 32 px ICO, an SVG with a dark mode media query and a 180 px Apple touch icon. A web app manifest adds 192, 512 and maskable 512 px icons. The house adds the single master SVG so every size stays the same mark.
+MDN says Chromium browsers need a 192 px and a 512 px icon to install a web app, and that a favicon is usually 16 px. The Evil Martians guide, updated in January 2026, recommends three browser files. They are a 32 px ICO, an SVG with a dark mode media query and a 180 px Apple touch icon. A web app manifest adds 192, 512 and maskable 512 px icons. The house adds the single master SVG so every size stays the same mark.
 
 ## WEB-3, WEB-4 (House)
 

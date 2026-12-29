@@ -89,7 +89,7 @@ Apply the checklist to the before images and to each rendered option. It finds d
 | Identity | The product would not be mistaken for a competitor or a template | DIR-6 |
 
 The default looks to screen for, from Anthropic's frontend-design skill and DIR-2 and DIR-4:
-- Purple or blue gradients on white, and one sans face for everything.
+- Purple or blue gradients on white, and one default sans face for everything.
 - A warm cream background with a high-contrast serif and a terracotta or clay accent.
 - A near-black background with one acid-green or vermilion accent.
 - A broadsheet layout with hairline rules, zero radius and dense columns.
