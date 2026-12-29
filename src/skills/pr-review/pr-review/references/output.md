@@ -11,8 +11,8 @@ rendered from it (template.md), the poster consumes it (`scripts/post_review.py`
 the JSON must stay in parity. Every finding ID in one appears in the other.
 
 Write it next to the document: `pr-review-<source>-to-<target>-YYYY-MM-DD.json` (promotion) or
-`pr-review-<branch-or-PR#>-YYYY-MM-DD.json` (feature). Local runs: repo root, untracked. CI runs:
-the artifact staging directory.
+`pr-review-<branch-or-PR#>-YYYY-MM-DD.json` (feature). Local runs: the review folder under
+`.local/pr-reviews/` (protocol.md §12). CI runs: the artifact staging directory.
 
 ## Shape
 

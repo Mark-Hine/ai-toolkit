@@ -18,8 +18,9 @@ preamble: review
 Two artifacts, side by side: **`findings.json`**, the canonical, machine-readable output
 (schema in [`references/output.md`](references/output.md)), and the markdown review document
 **rendered from it**. Names: `pr-review-<source>-to-<target>-YYYY-MM-DD.{json,md}` (promotion) or
-`pr-review-<branch-or-PR#>-YYYY-MM-DD.{json,md}` (feature PR), at the repo root (local mode) or
-the artifact staging directory (CI mode). The document contains:
+`pr-review-<branch-or-PR#>-YYYY-MM-DD.{json,md}` (feature PR), in the
+review's own folder under `.local/pr-reviews/` (local mode, protocol.md §12) or the artifact
+staging directory (CI mode). The document contains:
 
 - a verdict (any Blocker or unanswered Question ⇒ **Request changes**),
 - an **At a glance** table with one row per finding, its severity and status markers and a link
@@ -100,7 +101,7 @@ ambiguous, and echo the profile back before proceeding** so a wrong inference is
 | Reviewing team / org | the git remote's organisation | ask, or omit attribution |
 | PR host | `SYSTEM_COLLECTIONURI` or `TF_BUILD` ⇒ Azure DevOps · `GITHUB_ACTIONS` ⇒ GitHub · otherwise the `origin` URL: `dev.azure.com` or `visualstudio.com` ⇒ Azure DevOps, `github.com` ⇒ GitHub. Record it as `scope.host` | ask before posting |
 | Paired repo | only when the user names one, or an obvious sibling checkout exists next to this one | skip the twins section silently |
-| Destinations | the PR host above is always one. A document destination comes from the user's ask: a Confluence URL, space or page named ⇒ Confluence. Otherwise the file at the repo root is the only document. Record them as `scope.destinations` | local mode: ask once whether the document should also go to Confluence. CI mode: never ask, file only |
+| Destinations | the PR host above is always one. A document destination comes from the user's ask: a Confluence URL, space or page named ⇒ Confluence. Otherwise the file in the review folder is the only document. Record them as `scope.destinations` | local mode: ask once whether the document should also go to Confluence. CI mode: never ask, file only |
 
 Then:
 
@@ -115,8 +116,9 @@ Then:
 3. **Churn classification:** if much of the delta is mechanical (formatter sweeps, regenerated
    files), quantify it now with `git diff -w`. Mechanical churn raises the evidence bar for every later claim
    (protocol.md §7).
-4. **Re-review check:** a prior deliverable for this PR already exists (glob `pr-review-*.md`
-   at the repo root, or, in CI, a prior `findings.json`
+4. **Re-review check:** a prior deliverable for this PR already exists (glob
+   `.local/pr-reviews/*/pr-review-*.md` in the main checkout, then `pr-review-*.md` at the repo root
+   for older reviews, or, in CI, a prior `findings.json`
    artifact or threads carrying a `pr-review` footer marker on the PR) and the head has moved ⇒
    go to Phase R.
 5. If the working tree is dirty with changes you didn't make, note it and work from `origin/` refs.
@@ -302,7 +304,7 @@ Check before delivering:
 - Every `evidence` item's file exists at its `path`, its caption names its method, and the scratch
   evidence worktree and any installed test build are gone (references/evidence.md).
 - Appendix A ranked by risk.
-- Local mode: both files at the repo root with the mode-correct name, untracked. CI mode: both in
+- Local mode: both files in the review folder (protocol.md §12) with the mode-correct name, ignored by git. CI mode: both in
   the artifact staging directory, and the pipeline runs the poster (`references/ci.md`).
 
 Then (local mode) tell the user the verdict, the blockers in one line each, the proposed grades
