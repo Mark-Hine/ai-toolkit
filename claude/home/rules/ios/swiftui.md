@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources:
   - https://developer.apple.com/documentation/swiftui/view/alert(_:ispresented:presenting:actions:message:)
   - https://developer.apple.com/documentation/swiftui/view/alert(_:item:actions:message:)

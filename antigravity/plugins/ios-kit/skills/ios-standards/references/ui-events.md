@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources: inline
 ---
 
@@ -11,8 +11,8 @@ Rule: the ios-kit ui-events rule. This file holds the canonical code and the rea
 ## Position
 - SwiftUI presentation is binding-driven and the framework clears the binding itself. `alert(_:isPresented:actions:)`:
   "When a person presses or taps one of the alert's actions, the system sets this value to `false` and dismisses the alert."
-  `sheet(item:)` / `navigationDestination(item:)` take "a binding to an optional source of truth", and `NavigationStack(path:)`
-  holds "a type-erased list of data representing the content of a navigation stack" (developer.apple.com/documentation/swiftui).
+  `sheet(item:)` takes "a binding to an optional source of truth", `navigationDestination(item:)` takes a binding that is `nil`
+  when nothing is presented, and `NavigationStack(path:)` holds "a type-erased list of data representing the content of a navigation stack" (developer.apple.com/documentation/swiftui).
   So navigation, sheets and alerts are **optional state on the model**, not events: the sticky-state problem that made
   Android choose a Channel does not exist here.
 - iOS has no system toast. HIG: "Use alerts sparingly. Alerts give people important information, but they interrupt the

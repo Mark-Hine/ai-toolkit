@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources: inline
 ---
 
@@ -88,7 +88,7 @@ inherit, so do not invent one in findings.
   Both are graded findings. The fix is `.task { }` on the view (or an owner-scoped structured task)
   so the load is cancelled with the view's identity.
 - Navigation, sheets and alerts are state bound to presentation modifiers (`NavigationStack(path:)`, `sheet(item:)`,
-  `alert(_:isPresented:presenting:actions:message:)`), which reset the binding on dismiss. Grade a boolean or optional
+  `alert(_:isPresented:presenting:actions:message:)`, or `alert(_:item:actions:message:)` with Xcode 27 or later), which reset the binding on dismiss. Grade a boolean or optional
   trigger that the model resets after a delay or that re-fires on restoration. Only effects without a presentation
   binding, such as haptics, scroll, focus and dismiss, are one-shot. Where they use an `AsyncStream`, grade a single
   consumer, buffering while unsubscribed, and a fresh stream per subscription.
@@ -172,8 +172,8 @@ and an unpinned format is Major. Ask for one test under a non-English locale.
 **Observability ([METRICKIT]):** when the change adds a user journey or a failure path, check that
 failures reach handled-error reporting as non-fatals rather than a swallowed `catch`, and that any
 analytics event it declares is actually sent. Fatal-crash reporting alone leaves every non-crashing
-failure invisible. MetricKit delivers launch, hang, crash and disk metrics as daily payloads, and the
-app instruments the rest itself.
+failure invisible. MetricKit delivers metrics at most once a day and crash and hang
+diagnostics immediately, and the app instruments the rest itself.
 
 **Risky-pattern counts ([SWIFT-BOOK], [OSLOG]):**
 count each pattern on the lines the change adds, leaving out tests and generated code, and list each
@@ -329,7 +329,7 @@ The sentence each key rests on, and the date it was last confirmed on the live p
 | [SWIFT-BOOK] | https://docs.swift.org/latest/documentation/the-swift-programming-language/, The Swift Programming Language. Cite the chapter by name: The Basics for force unwrapping, Error Handling for `try!`, Type Casting for `as!` |
 | [OSLOG] | https://developer.apple.com/documentation/os/logger, which redacts interpolated strings and objects by default, with `privacy: .public` to show a value |
 | [OSV] | https://osv.dev, an open vulnerability database. Its `querybatch` API accepts purls, and `osv-scanner` reads `Package.resolved` directly, not `Podfile.lock` |
-| [METRICKIT] | https://developer.apple.com/documentation/metrickit, on-device launch, hang, crash and disk metrics delivered as daily reports, `MetricReport` from iOS 27 and the deprecated `MXMetricPayload` before it |
+| [METRICKIT] | https://developer.apple.com/documentation/metrickit, on-device metrics delivered at most once a day and crash and hang diagnostics delivered immediately, `MetricReport` from iOS 27 and the deprecated `MXMetricPayload` before it |
 
 <!-- Source links. Keep in sync with the table above (primary URL per key) so [KEY] references
      render as links wherever this pack's content is pasted -->

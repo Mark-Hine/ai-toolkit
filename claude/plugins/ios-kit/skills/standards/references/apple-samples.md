@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources: inline
 ---
 
@@ -9,7 +9,7 @@ Apple ships no architecture guide. Its samples are the closest thing to a refere
 
 | Sample | Source | Requires | Use it for |
 |---|---|---|---|
-| Landmarks (2025) | https://developer.apple.com/documentation/swiftui/landmarks-building-an-app-with-liquid-glass | Xcode 27, iOS 27 | Current SwiftUI shape: `NavigationSplitView`, Liquid Glass toolbars and badges, `matchedGeometryEffect`, Icon Composer icons |
+| Landmarks (2025) | https://developer.apple.com/documentation/swiftui/landmarks-building-an-app-with-liquid-glass | Xcode 27, iOS 27 | Current SwiftUI shape: `NavigationSplitView`, Liquid Glass toolbars and badges, `glassEffectID`, Icon Composer icons |
 | Backyard Birds | https://github.com/apple/sample-backyard-birds · https://developer.apple.com/documentation/swiftui/backyard-birds-sample | GitHub: Xcode 15, iOS 17.2. Apple download: Xcode 27, iOS 27 | Model layer split into packages (`BackyardBirdsData`, `BackyardBirdsUI`, `LayeredArtworkLibrary`), SwiftData + Observation, a `Styles.swift` design-system layer, widgets via App Intents, StoreKit views |
 | Food Truck | https://github.com/apple/sample-food-truck · https://developer.apple.com/documentation/swiftui/food-truck-building-a-swiftui-multiplatform-app | GitHub: Xcode 14.3, iOS 16.4. Apple download: Xcode 27, iOS 27 | `NavigationSplitView` + `NavigationStack` with `@State` selection/path at the app root, shared `FoodTruckKit` package, Charts, custom `Layout`, Live Activities |
 | Fruta | https://developer.apple.com/documentation/appclip/fruta-building-a-feature-rich-app-with-swiftui | Xcode 13.3, iOS 15.4 | One `App` shared across app, App Clip and widget targets, and older data-flow APIs (`ObservableObject`), read for structure only |
