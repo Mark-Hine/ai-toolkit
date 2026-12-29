@@ -116,11 +116,11 @@ Then:
 3. **Churn classification:** if much of the delta is mechanical (formatter sweeps, regenerated
    files), quantify it now with `git diff -w`. Mechanical churn raises the evidence bar for every later claim
    (protocol.md §7).
-4. **Re-review check:** a prior deliverable for this PR already exists (glob
-   `.local/pr-reviews/*/pr-review-*.md` in the main checkout, then `pr-review-*.md` at the repo root
-   for older reviews, or, in CI, a prior `findings.json`
-   artifact or threads carrying a `pr-review` footer marker on the PR) and the head has moved ⇒
-   go to Phase R.
+4. **Re-review check:** a prior deliverable for this PR already exists and the head has moved ⇒ go to
+   Phase R. In the main checkout, run `ls .local/pr-reviews/*/pr-review-*.md`, because search tools
+   skip hidden and ignored folders. Then look for `pr-review-*.md` at the root of the main checkout
+   and of this worktree, where older reviews sit. In CI, look for a prior `findings.json` artifact or
+   threads carrying a `pr-review` footer marker on the PR.
 5. If the working tree is dirty with changes you didn't make, note it and work from `origin/` refs.
 
 ## Phase 1: Promotion manifest verification *(promotion mode only)*
@@ -272,10 +272,10 @@ Untouched findings get no row. The framing sentence in the template covers them.
 
 ## Phase 5: Twin check *(when a paired repo was reviewed)*
 
-Look for a review of the equivalent change at the paired repo's root (`pr-review-*.md`). If
-found, mark shared defects in the Finding cells and emit the twins table so each gets one
-coordinated fix. If not found, skip silently. Never characterise the other repo's status without
-having looked.
+Look for a review of the equivalent change in the paired repo's main checkout, with
+`ls .local/pr-reviews/*/pr-review-*.md`, then `pr-review-*.md` at its root for older reviews. If
+found, mark shared defects in the Finding cells and emit the twins table so each gets one coordinated
+fix. If not found, skip silently. Never characterise the other repo's status without having looked.
 
 ## Phase 6: Render and deliver
 
@@ -290,9 +290,10 @@ Check before delivering:
   being pasted alone into the PR).
 - Every B/Q/M has a `verify_fixed_when` criterion, and every finding names its causal site.
 - Any commit cited passes the ancestry check (protocol.md §19).
-- `python3 scripts/check_citations.py findings.json --ref SOURCE_HEAD` passes: every cited file
-  exists at the pinned SHA and every cited line is in range. Read each warning it prints and fix the
-  citation or confirm it. The poster runs the same check and posts nothing while it reports an error.
+- `python3 scripts/check_citations.py findings.json --ref SOURCE_HEAD --repo <checkout>` passes: every
+  cited file exists at the pinned SHA and every cited line is in range. Read each warning it prints
+  and fix the citation or confirm it. The poster runs the same check and posts nothing while it
+  reports an error.
 - `scope.checked` lists each build, test run and spec check that ran at `SOURCE_HEAD` with its
   result, and `scope.not_checked` lists what could not run. The summary shows both as "Checked at".
 - `python3 scripts/check_claims.py findings.json --repo <checkout of SOURCE_HEAD>` passes: every
@@ -304,8 +305,9 @@ Check before delivering:
 - Every `evidence` item's file exists at its `path`, its caption names its method, and the scratch
   evidence worktree and any installed test build are gone (references/evidence.md).
 - Appendix A ranked by risk.
-- Local mode: both files in the review folder (protocol.md §12) with the mode-correct name, ignored by git. CI mode: both in
-  the artifact staging directory, and the pipeline runs the poster (`references/ci.md`).
+- Local mode: both files in the review folder (protocol.md §12) with the mode-correct name, ignored by
+  git, or untracked beside the older review they follow at the repo root. CI mode: both in the artifact
+  staging directory, and the pipeline runs the poster (`references/ci.md`).
 
 Then (local mode) tell the user the verdict, the blockers in one line each, the proposed grades
 (protocol.md §23, severity is negotiable), and where the files are. Offer Phase 7 in one line.

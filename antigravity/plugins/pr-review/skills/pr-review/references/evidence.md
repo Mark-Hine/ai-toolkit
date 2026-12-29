@@ -108,8 +108,8 @@ rung tried. When the budget runs out:
 - Store each file at `pr-review-evidence/<pr>-<id>-<slug>.<ext>` beside the review files, with the
   finding ID in lower case, such as `pr-review-evidence/78455-m1-lookup-vs-manual.png`. In
   promotion mode use `<source>-to-<target>` in place of `<pr>`.
-- Local mode: the folder sits beside the review files in the review folder, ignored by git like
-  them (protocol.md §12). CI mode: the artifact staging directory.
+- Local mode: the folder sits beside the review files in the review folder, untracked like them
+  (protocol.md §12). CI mode: the artifact staging directory.
 - Images are PNG, JPEG, GIF or WebP, at most 5 MB each. A recording is an MP4 of at most 30 seconds,
   or a GIF when the host should play it inline. The poster refuses larger files.
 - Record each file in the finding's `evidence` array (output.md). `path` is relative to the

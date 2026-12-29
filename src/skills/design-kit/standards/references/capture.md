@@ -14,7 +14,7 @@ A native screenshot shows one viewport, so it cannot prove that content below th
 
 ## Where files go
 
-Each piece of design work gets one folder, `.local/design/<date>-<slug>/` in the main checkout, holding its captures, option prototypes, test sheets, board and notes. Continue in an existing `.design/iterations/` folder when the work started there. If git does not ignore `.local/`, add it to `.git/info/exclude`, and keep it out of lint and the build. Keep work in progress, such as draft SVGs, preview renders and helper scripts, in a `drafts/` subfolder, so the top level holds only the captures, the option files, the test sheets, the board and the notes. The decision itself lands in `DESIGN.md`, so the folder can be thrown away.
+Each piece of design work gets one folder, `.local/design/<date>-<slug>/` in the main checkout, holding its captures, option prototypes, test sheets, board and notes. Continue in an existing `.design/iterations/` folder when the work started there. When `git rev-parse --path-format=absolute --git-common-dir` ends in `/.git`, the main checkout is its parent. Otherwise use `git rev-parse --show-toplevel`. If `git check-ignore -q .local/x` fails there, add `.local/` to `info/exclude` in the common directory. Keep the folder out of lint and the build. Keep work in progress, such as draft SVGs, preview renders and helper scripts, in a `drafts/` subfolder, so the top level holds only the captures, the option files, the test sheets, the board and the notes. The decision itself lands in `DESIGN.md`, so the folder can be thrown away.
 
 Name images `<state>-<page>-<label>-<scheme>.png`, where the state is `before`, `after` or an option letter. For example `before-home-phone-dark.png` or `B-pricing-desktop-light.png`.
 
