@@ -56,8 +56,8 @@ Write it next to the document: `pr-review-<source>-to-<target>-YYYY-MM-DD.json` 
       "root_cause": "repository result discarded at the call site; merge-base handled Failure",
       "merge_base_behaviour": "when(result) routed Failure to the error state",
       "standard": "ARCH-RECS",
-      "finding": "<full engineer-facing evidence, the Finding cell verbatim>",
-      "pr_comment": "<the author-facing ask, the PR Comment cell verbatim>",
+      "finding": "<full engineer-facing evidence, the Evidence paragraph verbatim>",
+      "pr_comment": "<the author-facing ask, the PR comment block verbatim>",
       "verify_fixed_when": "when(result) handles Failure at the call site and a failed delete renders the error state. Check file:line at the new head",
       "status": "open",
       "verification": {"adversarial": "confirmed", "lead_verified": true},
@@ -103,7 +103,7 @@ Top level:
 | `schema` | `pr-review/v1`, literal. Bump only with a deliberate migration note. |
 | `mode` | `promotion` \| `feature` |
 | `run` | `initial` \| `re-review` |
-| `verdict` | `approve` \| `approve_with_comments` \| `request_changes`, by the same rule as the document: any open blocker or unanswered question ⇒ `request_changes` |
+| `verdict` | `approve` \| `approve_with_comments` \| `request_changes`, by the same rule as the document: any blocker or unanswered question that is `open`, `regressed` or `partial` ⇒ `request_changes`. The poster also counts a blocker re-graded into another finding, which template.md does not, and rejects an approving verdict there. Tell the user when that happens instead of changing the status to pass |
 | `scope` | the pinned range and counts. `inferences` lists every Phase-0 inference (mandatory in CI mode, protocol.md §24) |
 | `scope.host` | optional, `azure` or `github`: where the PR lives. The poster uses it when `--host` is not given |
 | `scope.destinations` | optional list of where the review goes: the PR host plus `file` or `confluence` for the document. Phase 0 records it and Phase 7 reads it. The poster ignores it |
@@ -128,7 +128,7 @@ Per finding:
 | `root_cause` | one sentence naming the mechanism at the causal site. It is posted on the PR as the thread's **Why** line, so write it for the author |
 | `merge_base_behaviour` | the verified "the target branch had X" half (protocol.md §1), or an empty string when the finding isn't comparative |
 | `standard` | a registry key from the loaded pack (`ARCH-RECS`, `MASVS`, …) |
-| `finding`, `pr_comment` | the two table cells, verbatim. The JSON carries them so renderers never re-write them |
+| `finding`, `pr_comment` | the Evidence paragraph and the PR comment block, verbatim. The JSON carries them so renderers never re-write them |
 | `verify_fixed_when` | the fix-verification contract (protocol.md §18), required for B/Q/M and optional for N |
 | `status` | `open` \| `fixed` \| `regressed` \| `partial` \| `retracted`, updated by re-reviews, with `file:line` evidence in `finding` history |
 | `verification` | `adversarial`: `confirmed`/`weakened`/`inline` (no fan-out ran). `lead_verified`: bool, which must be `true` for every published B/Q/M (protocol.md §6) |
@@ -155,7 +155,7 @@ Per claim:
 | Field | Values / notes |
 |---|---|
 | `text` | the fragment of the prose the claim backs, quoted verbatim from a finding field, a manifest note, `scope.churn_note`, a `carried_over` row's `evidence` or a `genuinely_good` line. A number or SHA in the prose counts as covered only when it sits inside a claim's `text` and the claim's expected output holds it |
-| `command` | a pipeline of read-only programs, run in the reviewed checkout: `git` (read-only subcommands), `grep`, `wc`, `sort`, `uniq`, `head`, `tail`, `cut`, `tr`, `cat`, `jq` and this skill's `manifest_stats.py`. Name each program, never a path to one, and it must resolve on `PATH` outside the checkout. Each takes only the options `SPECS`, `GIT_SHORT` and `GIT_LONG` in `check_claims.py` list, written out in full, so an abbreviated long option or a combined short flag that hides a refused one is refused. A `jq` filter may not load modules. File arguments, git paths included, must resolve inside the checkout and outside its `.git` folder, symlinks included. No redirection, `;`, `&&` or substitution. A stage that fails fails the claim, except `grep` or `git grep` finding no match. It runs without a shell, with a scrubbed environment, a `PATH` that holds no folder of the checkout, a 120-second limit for the whole pipeline and a 16 MB limit on its output |
+| `command` | a pipeline of read-only programs, run in the reviewed checkout: `git` (read-only subcommands), `grep`, `wc`, `sort`, `uniq`, `head`, `tail`, `cut`, `tr`, `cat`, `jq` and this skill's `manifest_stats.py`. Name each program, never a path to one, and it must resolve on `PATH` outside the checkout. `manifest_stats.py` is the exception. It may be written with a path or after `python3`, and the skill's own copy runs. Each takes only the options `SPECS`, `GIT_SHORT`, `GIT_LONG` and `GIT_LONG_VALUED` in `check_claims.py` list, plus the numeric forms such as `-5`, `-U0` and `-M90%`. Write each out in full, and give a long git option its value with `=`, because an abbreviated long option or a combined short flag that hides a refused one is refused. A `jq` filter may not load modules. File arguments, git paths included, must resolve inside the checkout and outside its `.git` folder, symlinks included. No redirection, `;`, `&&` or substitution. A stage that fails fails the claim, except `grep` or `git grep` finding no match. It runs without a shell, with a scrubbed environment, a `PATH` that holds no folder of the checkout, a 120-second limit for the whole pipeline and a 16 MB limit on its output |
 | `source` | in place of `command`: a saved output file, relative to `findings.json` and inside its directory, for output too slow to re-run, such as a Gradle test report. Never `findings.json` itself |
 | `expected` | one string or a list of strings, each of which must appear in the output. A string that starts or ends with a digit must not run into the rest of a longer number or word, so `10` does not match `110`, `10.5`, `1,10` or `ab10f`. In the output of `manifest_stats.py` each string must also start its line, so `commits: 1` does not match the `unticketed non-merge commits: 1` line. Quote the label from its first word |
 

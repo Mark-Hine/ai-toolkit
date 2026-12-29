@@ -28,8 +28,8 @@ the finding collapses publicly.
 
 ## 2. The scope statement is not optional
 
-Every review, and every subsequent approval comment, carries the scope statement
-(template.md §2). It is the legal/commercial boundary: approval of a promotion delta must never be
+Every review, and every subsequent approval comment, carries the scope statement (template.md "Scope
+of this approval"). It is the legal/commercial boundary: approval of a promotion delta must never be
 construable as sign-off of the target baseline, acceptance for production, or closure of register
 findings. If someone asks to "just approve it", the approval text still names the commit range and
 the three exclusions.
@@ -76,14 +76,14 @@ rises because the tone is harsh. It rises because the failure is proven.
 
 ## 5. PR comments are written concisely for senior developers
 
-Each finding's PR-comment cell is one to three sentences: the specific ask first ("Restore the
-`when(result)` handling on delete and update…"), then the consequence **only when it is not
-obvious from the Finding cell**, stated in product terms (money, a legal record, customer data)
-rather than architectural jargon ("as shipped, a failed delete shows success while the debit keeps
-running"). Do not walk the failure step-by-step, explain platform concepts, or restate evidence
-the Finding cell already carries. The reader is a senior developer, and the Finding column holds
-the mechanism for anyone who wants it. The cell must still work when pasted alone into the PR.
-Where a design decision needs explaining rather than correcting, asking the author two or three
+Each finding's PR comment is one to three sentences: the specific ask first ("Restore the
+`when(result)` handling on delete and update…"), then the consequence **only when it is not obvious
+from the Evidence paragraph**, stated in product terms (money, a legal record, customer data) rather
+than architectural jargon ("as shipped, a failed delete shows success while the debit keeps
+running"). Do not walk the failure step-by-step, explain platform concepts, or restate evidence the
+Evidence paragraph already carries. The reader is a senior developer, and the Evidence paragraph
+holds the mechanism for anyone who wants it. The comment must still work when pasted alone into the
+PR. Where a design decision needs explaining rather than correcting, asking the author two or three
 direct questions in the comment is legitimate and often the fastest route to a fix. Sarcasm never
 is.
 
@@ -118,7 +118,8 @@ error:
   value. It warns about a number or SHA that no claim covers, and about a claim that counts lines
   where the records may sit in a loop.
 - Every evidence excerpt names its saved output in `excerpt_source`, and `check_claims.py` fails a
-  non-blank excerpt line that is not a whole line of that file.
+  non-blank excerpt line that is not a whole line of that file, apart from gap lines and XML report
+  values (output.md).
 - `scripts/check_citations.py` checks each cited file and line at the pinned SHA. It fails a bare
   `:N` in a sentence that names more than one file, and warns when a cited line holds none of the
   identifiers the sentence quotes.
@@ -135,12 +136,13 @@ waiting to happen.
 
 ## 8. Ref quirks and pinning
 
-- Pin `SOURCE_HEAD` at Phase 0. All published line numbers are source-side at that SHA. If the
-  head moves mid-review, decide: re-pin and re-verify, or publish against the old pin and note it.
+- Pin `SOURCE_HEAD` at Phase 0. All published line numbers are source-side at that SHA. If the head
+  moves mid-review, decide: re-pin and re-verify, or deliver the document against the old pin and
+  note it. The poster refuses to post it to the PR.
 - **When a ref name doesn't resolve**, don't guess and don't silently review a different range.
   Ref-name conflicts (a tag and a branch sharing a name, a stale remote-tracking entry) do happen
   in real clones. Resolve the endpoint from the raw SHA instead (`git ls-remote` or
-  `git rev-parse`), and record the workaround in the review's standards-basis line so the reader
+  `git rev-parse`), and record the workaround in the review's scope section so the reader
   can reproduce your range exactly.
 - **Quote refs in shell commands.** Write `git show "${SHA}:${path}"` with braces, because zsh
   reads `$S:a`, `$S:h` and `$S:t` as path modifiers and silently shows the wrong object. Count
@@ -171,11 +173,11 @@ Triggered when a prior review deliverable exists for this PR and the head moved.
    `file:line` evidence at the new head. A status without evidence is a claim, not a verification.
 3. Review only the added range (`OLD_HEAD..NEW_HEAD`) for new findings. Verify claimed fixes in
    the added range actually fix (and don't regress a neighbouring path).
-4. **Ask which framing** before writing: an **addendum** (§1a section, prior IDs stable, new
-   findings take next free IDs) or a **fresh rewrite** (whole document regenerated at the new
-   head, no re-review language, requested when the review's audience shouldn't see the history).
-   Both have been wanted at different times. Don't guess. In CI mode (§24) don't ask. Default to
-   the addendum plus thread updates.
+4. **Ask which framing** before writing: an **addendum** (the Re-review section of template.md,
+   prior IDs stable, new findings take next free IDs) or a **fresh rewrite** (whole document
+   regenerated at the new head, no re-review language, requested when the review's audience
+   shouldn't see the history). Both have been wanted at different times. Don't guess. In CI mode
+   (§24) don't ask. Default to the addendum plus thread updates.
 5. Never renumber existing finding IDs, because they may already be quoted in PR comments and tickets.
    Keep a posted finding's title too, because the poster compares it before it updates the thread. A
    new finding takes the next free number, also in a fresh review of a PR that has comments already.
@@ -378,9 +380,9 @@ ask, so every ask in the phases resolves to its safe default:
 - A wrong inference costs a review run, not a conversation, so CI mode also **records every
   inference it made** in the JSON's scope block, where the pipeline log makes it auditable.
 
-Posting: CI mode is the one context where output leaves the machine. `findings.json` is posted
-to the PR by the shipped adapter under the pipeline's own credentials and configuration
-(`references/ci.md`). The skill itself still never posts. The pipeline does.
+Posting: CI mode is the one context where output leaves the machine without the user asking.
+`findings.json` is posted to the PR by the shipped adapter under the pipeline's own credentials and
+configuration (`references/ci.md`). The skill itself still never posts. The pipeline does.
 
 ## 25. Evidence is optional and states its method
 

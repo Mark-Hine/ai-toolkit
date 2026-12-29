@@ -79,9 +79,9 @@ These flags trim what lands on the PR:
 
 | Route | When | How |
 |---|---|---|
-| A. PAT | The user has or can create a PAT | Create a PAT with **Code (Read & write)**. Store it in a file only the user can read, for example `~/.ado-pat` with mode 600. Run `post_review.py <findings.json> --host azure --org-url <org> --project <project> --repo <repo> --pr <n> --token-file ~/.ado-pat` |
-| B. Entra token | `az` is installed and signed in | Set `AZURE_DEVOPS_EXT_PAT` from `az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv` in the same command. The poster sends a JWT-shaped token as a bearer token |
-| C. Azure DevOps MCP server | An MCP server with pull-request thread tools is connected | Run the poster with `--emit-threads threads.json`, then create each `create_thread` entry in order and the `summary` entry last |
+| A. PAT | The user has or can create a PAT | Create a PAT with **Code (Read & write)**. Store it in a file only the user can read, for example `~/.ado-pat` with mode 600. Run `post_review.py <findings.json> --host azure --org-url <org> --project <project> --repo <repo> --pr <n> --token-file ~/.ado-pat --no-vote`. Leave out `--no-vote` only when the user asked for a vote |
+| B. Entra token | `az` is installed and signed in | Set `AZURE_DEVOPS_EXT_PAT` from `az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv` in the same command as the route A poster call, without `--token-file`. The poster sends a JWT-shaped token as a bearer token |
+| C. Azure DevOps MCP server | An MCP server with pull-request thread tools is connected | Run the poster with `--emit-threads threads.json --no-vote`, then create each `create_thread` entry in order and the `summary` entry last |
 
 Route C cannot attach evidence, because the MCP server has no pull-request attachment tool.
 `--emit-threads` records an `attach` action for each file and writes the GitHub-style fallback
@@ -128,7 +128,7 @@ created. A thread that already exists keeps its anchor.
 
 | Route | When | How |
 |---|---|---|
-| D. `gh` CLI token | `gh auth status` shows a signed-in account | Run `post_review.py <findings.json> --host github --repo <owner/name> --pr <n>`. The poster takes the token from `gh auth token`, so nothing needs exporting |
+| D. `gh` CLI token | `gh auth status` shows a signed-in account | Run `post_review.py <findings.json> --host github --repo <owner/name> --pr <n> --no-vote`. Leave out `--no-vote` only when the user asked for a vote. The poster takes the token from `gh auth token`, so nothing needs exporting |
 | E. GitHub MCP server | An MCP server with pull-request review tools is connected | Post from `--emit-threads` as in route C. Anchor each comment at the head commit on the right side |
 
 GitHub anchors a review comment only on a line inside the diff. The poster moves a finding it can't
