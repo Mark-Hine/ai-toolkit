@@ -41,7 +41,7 @@ GREP_LONG_OPTIONS = {'--after-context', '--before-context', '--color', '--contex
                      '--max-count', '--no-filename', '--only-matching', '--perl-regexp', '--quiet', '--recursive',
                      '--regexp', '--with-filename', '--word-regexp'}
 ANDROID_BINARIES = {'android', 'adb'}
-SHELL_TOOLS = {'Bash', 'shell', 'shell_command', 'exec_command', 'run_command'}
+SHELL_TOOLS = {'Bash', 'Monitor', 'shell', 'shell_command', 'exec_command', 'run_command'}
 EDIT_TOOLS = {'apply_patch', 'Edit', 'Write', 'NotebookEdit',
               'write_to_file', 'replace_file_content', 'multi_replace_file_content'}
 SHELLS = {'sh', 'bash', 'zsh', 'dash', 'ksh'}
@@ -53,47 +53,137 @@ WRAPPERS = {'sudo': {'-u', '-g', '-h', '-p', '-C', '-T', '--user', '--group', '-
             'nice': {'-n'}, 'caffeinate': {'-t', '-w'}}
 
 
-def shell_source(command):
-    """Remove literal heredoc bodies before checking executable shell text."""
-    lines = command.splitlines(keepends=True)
-    result = []
-    pending = []
-    header = ''
-    for line in lines:
-        if pending:
-            delimiter, strip_tabs, literal = pending[0]
-            candidate = line.lstrip('\t') if strip_tabs else line
-            if candidate.rstrip('\r\n') == delimiter:
-                pending.pop(0)
-                result.append('\n')
-            else:
-                result.append('\n' if literal else line)
-            continue
-        result.append(line)
-        header += line
-        try:
-            lexer = shlex.shlex(header, posix=False, punctuation_chars=';&|()<>')
-            lexer.whitespace_split = True
-            tokens = list(lexer)
-        except ValueError:
-            continue
-        header = ''
-        for i, token in enumerate(tokens[:-1]):
-            if token != '<<':
-                continue
-            word = tokens[i + 1]
-            strip_tabs = word.startswith('-')
-            if strip_tabs:
-                word = word[1:]
-                if not word and i + 2 < len(tokens):
-                    word = tokens[i + 2]
-            try:
-                delimiter = shlex.split(word)
-            except ValueError:
-                continue
-            if len(delimiter) == 1:
-                pending.append((delimiter[0], strip_tabs, any(c in word for c in "'\"\\")))
-    return command if pending else ''.join(result)
+class Unreadable(ValueError):
+    """The command has an open quote, bracket or substitution, so its parts cannot be told apart."""
+
+
+# Text the scanner copies as it is, up to the next character that can change how the rest is read.
+PLAIN_TEXT = re.compile(r"""[^\\'"`$<#()\n]+""")
+HEREDOC = re.compile(r"""<<(-?)[ \t]*((?:\\.|'[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"\\])+)""")
+CONTINUATION = re.compile(r'\\\r?\n')
+BACKTICKS = re.compile(r'`((?:\\.|[^`\\])*)`', re.S)
+ANSI_QUOTE = re.compile(r"\$'((?:\\.|[^'\\])*)'", re.S)
+CASE_HEADER = re.compile(r'(?<![\w-])case\s[^;&|\n]*?\sin\s')
+# A command the guard cannot read is refused only when it could be one of the commands the guard blocks. The shell runs
+# the lines before a syntax error, so such a command is not harmless. Quotes and continuations are removed first.
+RISKY = re.compile(r'\bgit\b[^\n;&|]*\b(?:push|reset|clean|checkout|restore)\b|(?:^|[;&|(])\s*timeout\s', re.M)
+UNREADABLE_REASON = ('The guard could not read this command, and it names a git or timeout command that can be blocked. '
+                     'Check the quotes and brackets, or split it into separate commands.')
+
+
+def shell_commands(source):
+    """Every command text in the source, in one pass: each nested $(...) and `...`, then the outer text.
+
+    The texts have no comments, heredoc bodies or line continuations. A substitution leaves $_ in its place, so its
+    own quotes and brackets cannot change how the outer command is read. An empty one leaves "", because the shell
+    joins the text around it.
+    """
+    found = []
+    outer, _ = scan_shell(source, 0, found)
+    return found + [outer]
+
+
+def scan_shell(source, i, found, nested=False, body=False):
+    """Read shell text from i and return (text, next index).
+
+    A nested scan ends at the bracket that closes it. A heredoc body is read like double-quoted text, except that a
+    quote in it is an ordinary character.
+    """
+    out, heredocs = [], []
+    double, depth = body, 0
+    while i < len(source):
+        char = source[i]
+        plain = PLAIN_TEXT.match(source, i)
+        if plain:
+            out.append(plain[0])
+            i = plain.end()
+        elif char == '\\':
+            continuation = CONTINUATION.match(source, i)
+            if not continuation:
+                out.append(source[i:i + 2])
+            i = continuation.end() if continuation else i + 2
+        elif char == '`':
+            inner = BACKTICKS.match(source, i)
+            if not inner:
+                raise Unreadable
+            found.extend(shell_commands(re.sub(r'\\([`$\\"])' if double else r'\\([`$\\])', r'\1', inner[1])))
+            out.append('$_' if inner[1].strip() else '""')
+            i = inner.end()
+        elif source.startswith('$(', i):
+            text, i = scan_shell(source, i + 2, found, nested=True)
+            found.append(text)
+            out.append('$_' if text.strip() else '""')
+        elif char == '"' and not body:
+            double = not double
+            out.append(char)
+            i += 1
+        elif double:
+            out.append(char)
+            i += 1
+        elif ANSI_QUOTE.match(source, i):
+            quote = ANSI_QUOTE.match(source, i)
+            out.append("'" + quote[1].replace("\\'", '_') + "'")
+            i = quote.end()
+        elif char == "'":
+            end = source.find("'", i + 1)
+            if end < 0:
+                raise Unreadable
+            out.append(source[i:end + 1])
+            i = end + 1
+        elif char == '#' and (not out or (out[-1][-1] in ' \t\r\n;&|()<>' and out[-1][0] != '\\')):
+            end = source.find('\n', i)
+            i = len(source) if end < 0 else end
+        elif source.startswith('<<<', i):
+            out.append('<<<')
+            i += 3
+        elif HEREDOC.match(source, i):
+            marker = HEREDOC.match(source, i)
+            heredocs.append((marker[1], marker[2]))
+            out.append(marker[0])
+            i = marker.end()
+        elif char == '\n':
+            out.append(char)
+            i += 1
+            for strip_tabs, word in heredocs:
+                i = skip_heredoc(source, i, strip_tabs, word, found)
+            heredocs = []
+        else:
+            if char == '(':
+                depth += 1
+            elif char == ')' and depth:
+                depth -= 1
+            elif char == ')' and nested and not in_case(out):
+                return ''.join(out), i + 1
+            out.append(char)
+            i += 1
+    if nested or (double and not body):
+        raise Unreadable
+    return ''.join(out), i
+
+
+def in_case(out):
+    """Whether a closing bracket ends a `case` pattern, as in `case $x in a) ...`, and not the substitution."""
+    text = ''.join(out)
+    return len(CASE_HEADER.findall(text)) > len(re.findall(r'(?<![\w-])esac(?![\w-])', text))
+
+
+def skip_heredoc(source, i, strip_tabs, word, found):
+    """The index after a heredoc body. What an expanding body runs is added to found."""
+    try:
+        delimiter = ''.join(shlex.split(word))
+    except ValueError:
+        raise Unreadable from None
+    start = i
+    while i < len(source):
+        end = source.find('\n', i)
+        end = len(source) if end < 0 else end
+        line = source[i:end].rstrip('\r')
+        if (line.lstrip('\t') if strip_tabs else line) == delimiter:
+            if not re.search(r"""['"\\]""", word):
+                scan_shell(source[start:i], 0, found, body=True)
+            return min(end + 1, len(source))
+        i = end + 1
+    return start  # Without its last line the body is read as commands, so nothing is hidden.
 
 
 def timeout_command(tokens):
@@ -102,6 +192,7 @@ def timeout_command(tokens):
     redirect_target = False
     wrapper_option = False
     wrapper_options = set()
+    wrapper = ''
     for token in tokens:
         if re.fullmatch(r'[;&|()\n]+', token):
             command_start = True
@@ -129,6 +220,10 @@ def timeout_command(tokens):
             return True
         if executable in WRAPPERS:
             wrapper_options = WRAPPERS[executable]
+            wrapper = executable
+            continue
+        if wrapper == 'command' and token in {'-v', '-V'}:
+            command_start = False  # This only looks the command up.
             continue
         if token.startswith('-'):
             wrapper_option = token in wrapper_options
@@ -160,29 +255,31 @@ def needs_approval(path):
     return ('.github' in p.parts and 'workflows' in p.parts) or re.fullmatch(r'azure-pipelines.*\.ya?ml', p.name) is not None
 
 
-def shell_reason(command):
-    command = shell_source(command)
-    # Tokenize literal commands, including quoted refs and git -C/-c options.
+def shell_reason(source):
     try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=';&|()<>\n')
-        lexer.whitespace = ' \t\r'
-        lexer.whitespace_split = True
-        tokens = list(lexer)
+        for command in shell_commands(source):
+            reason = command_reason(command)
+            if reason:
+                return reason
     except ValueError:
-        return None  # The shell itself handles invalid syntax.
+        return UNREADABLE_REASON if RISKY.search(re.sub(r"""\\\r?\n|[\\'"]""", '', source)) else None
+    return None
+
+
+def command_reason(command):
+    """Why one command text from shell_commands is blocked, or None."""
+    # Tokenize literal commands, including quoted refs and git -C/-c options.
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=';&|()<>\n')
+    lexer.whitespace = ' \t\r'
+    lexer.whitespace_split = True
+    lexer.commenters = ''
+    tokens = list(lexer)
     if timeout_command(tokens):
         return 'Use tool execution and polling controls instead of timeout.'
     for i, token in enumerate(tokens):
         if token.rsplit('/', 1)[-1] != 'git':
             continue
-        args = []
-        for arg in tokens[i + 1:]:
-            if re.fullmatch(r'[;&|()<>\n]+', arg):
-                # The lexer splits 2>&1 into 2, >& and 1, so a digit just before a redirect is a file descriptor.
-                if re.search(r'[<>]', arg) and args and args[-1].isdigit():
-                    args.pop()
-                break
-            args.append(arg)
+        args = arguments(tokens, i)
         while args and args[0].startswith('-'):
             opt = args.pop(0)
             if opt in {'-C', '-c', '--git-dir', '--work-tree', '--namespace'} and args:
@@ -221,32 +318,52 @@ def shell_reason(command):
                 return 'Discarding the working tree is blocked.'
     # Only shell command arguments contain nested shell source.
     for i, token in enumerate(tokens):
-        for substitution in re.finditer(r'\$\(([^()]*)\)|`([^`]*)`', token):
-            reason = shell_reason(substitution.group(1) or substitution.group(2) or '')
-            if reason:
-                return reason
         executable = token.rsplit('/', 1)[-1]
         if executable == 'eval':
-            nested = []
-            for arg in tokens[i + 1:]:
-                if re.fullmatch(r'[;&|()<>\n]+', arg):
-                    break
-                nested.append(arg)
-            reason = shell_reason(' '.join(nested))
+            reason = shell_reason(' '.join(arguments(tokens, i)))
             if reason:
                 return reason
             continue
         if executable not in SHELLS:
             continue
-        for j in range(i + 1, len(tokens) - 1):
-            option = tokens[j]
-            if not option.startswith('-'):
-                break
-            if 'c' in option[1:] and not option.startswith('--'):
-                reason = shell_reason(tokens[j + 1])
-                if reason:
-                    return reason
-                break
+        nested = shell_argument(arguments(tokens, i))
+        reason = shell_reason(nested) if nested else None
+        if reason:
+            return reason
+    return None
+
+
+def arguments(tokens, i):
+    """The arguments of the command at tokens[i], without its redirects, which may stand anywhere among them."""
+    args, target = [], False
+    for arg in tokens[i + 1:]:
+        if target:
+            target = False
+        elif re.fullmatch(r'&?[<>]+[&|]?', arg):
+            # The lexer splits 2>&1 into 2, >& and 1, so a digit just before a redirect is a file descriptor.
+            if args and args[-1].isdigit():
+                args.pop()
+            target = True
+        elif re.fullmatch(r'[;&|()<>\n]+', arg):
+            break
+        else:
+            args.append(arg)
+    return args
+
+
+def shell_argument(args):
+    """The command string of `sh -c`, or None when the shell runs a script or reads its input."""
+    runs_string, takes_value = False, False
+    for arg in args:
+        if takes_value:
+            takes_value = False
+        elif arg.startswith('--') and arg != '--':
+            takes_value = arg in {'--rcfile', '--init-file'}
+        elif re.match(r'[-+]\w', arg):
+            runs_string = runs_string or (arg[0] == '-' and 'c' in arg)
+            takes_value = arg[-1] in 'oO'
+        elif arg not in {'-', '--'}:
+            return arg if runs_string else None
     return None
 
 
