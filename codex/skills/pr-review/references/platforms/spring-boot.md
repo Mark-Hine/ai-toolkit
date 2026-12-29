@@ -86,7 +86,7 @@ This is where the pack expresses protocol.md §16. The class that performs block
 
 ## Outbound calls (Feign and HTTP clients)
 
-- **Timeouts ([OPENFEIGN]).** Set `connectTimeout` and `readTimeout` per Feign client or in `default`. `RestTemplate`, `RestClient` and `WebClient` have no default read timeout, so a new one without explicit timeouts can hang a request thread indefinitely. State the effective timeout for the pinned version.
+- **Timeouts ([OPENFEIGN]).** Set `connectTimeout` and `readTimeout` per Feign client or in `default`. `RestTemplate`, `RestClient` and `WebClient` have no default read timeout, so a new one without explicit timeouts can hang a request thread indefinitely. Spring Framework 7.1 deprecates `RestTemplate` in favour of `RestClient` ([REST-TEMPLATE]). State the effective timeout for the pinned version.
 - **Retries.** Spring Cloud OpenFeign creates `Retryer.NEVER_RETRY` by default, which differs from plain Feign. A retry added in the delta must target idempotent calls only. Retrying a token exchange or a one-time code redemption is a Blocker once verified, because the second attempt fails or double-spends.
 - **Error decoding.** Without a custom `ErrorDecoder`, every non-2xx becomes a `FeignException` and usually a 500 upstream. A new call path needs a decision about which upstream statuses pass through.
 - **Overloads.** Two Feign methods on the same path with different parameters must produce the intended request. Check the query and body the new overload actually sends.
@@ -167,6 +167,7 @@ The sentence each key rests on, and the date it was last confirmed on the live p
 | [EXTERNAL-CONFIG] | https://docs.spring.io/spring-boot/reference/features/external-config.html |
 | [BOOT-TESTING] | https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html (`@WebMvcTest`, `@SpringBootTest`, MockMvc) |
 | [BOOT-4-MIGRATION] | https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide (what Boot 4 removed, renamed and moved) |
+| [REST-TEMPLATE] | https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/client/RestTemplate.html (deprecated for removal, use `RestClient`) |
 | [METHOD-SECURITY] | https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html (`@EnableMethodSecurity`, `securedEnabled`) |
 | [ORACLE-SECCODE] | https://www.oracle.com/java/technologies/javase/seccodeguide.html |
 | [ASVS5] | https://github.com/OWASP/ASVS/tree/v5.0.0/5.0 (OWASP ASVS 5.0.0, project page https://owasp.org/projects/asvs) |
@@ -190,6 +191,7 @@ The sentence each key rests on, and the date it was last confirmed on the live p
 [EXTERNAL-CONFIG]: https://docs.spring.io/spring-boot/reference/features/external-config.html
 [BOOT-TESTING]: https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html
 [BOOT-4-MIGRATION]: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide
+[REST-TEMPLATE]: https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/client/RestTemplate.html
 [METHOD-SECURITY]: https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html
 [ORACLE-SECCODE]: https://www.oracle.com/java/technologies/javase/seccodeguide.html
 [ASVS5]: https://github.com/OWASP/ASVS/tree/v5.0.0/5.0
