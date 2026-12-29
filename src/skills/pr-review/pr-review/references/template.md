@@ -224,8 +224,8 @@ nothing to copy beyond one line:
 Only on a re-review, for earlier findings that need nothing more from the author: findings now
 fixed, and findings whose remaining defect was re-graded into another finding, such as a blocker
 whose residue is now a major. They get one row each and no section, and a re-graded row names
-the finding that carries the rest. A re-graded blocker does not count as an open blocker for the
-verdict, because its successor does.
+the finding that carries the rest, from `regraded_to` in the JSON (output.md). A re-graded blocker
+does not count as an open blocker for the verdict, because its successor does.
 
 ```markdown
 ## Fixed or re-graded

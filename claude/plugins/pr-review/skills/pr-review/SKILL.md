@@ -334,7 +334,8 @@ these pages by hand.
 1. Re-verify **every prior Blocker at the new head first**. The Blockers' status is the headline.
 2. **Then every other open finding** against its `verify_fixed_when` criterion. Every status,
    `fixed | open | regressed | partial`, cites `file:line` evidence at the new head
-   (protocol.md §10, §18).
+   (protocol.md §10, §18). When what remains of a finding belongs at another severity, add it as a
+   new finding and name that one in the old finding's `regraded_to` (output.md).
 3. Review only `OLD_HEAD..NEW_HEAD` (Phases 2 to 3.5 machinery, scaled down). Verify that claimed
    fixes actually fix, and that they don't regress a neighbouring path.
 4. **Ask which framing** the user wants: an addendum (prior IDs untouched, new findings take the

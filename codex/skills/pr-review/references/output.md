@@ -103,7 +103,7 @@ Top level:
 | `schema` | `pr-review/v1`, literal. Bump only with a deliberate migration note. |
 | `mode` | `promotion` \| `feature` |
 | `run` | `initial` \| `re-review` |
-| `verdict` | `approve` \| `approve_with_comments` \| `request_changes`, by the same rule as the document: any blocker or unanswered question that is `open`, `regressed` or `partial` ⇒ `request_changes`. The poster also counts a blocker re-graded into another finding, which template.md does not, and rejects an approving verdict there. Tell the user when that happens instead of changing the status to pass |
+| `verdict` | `approve` \| `approve_with_comments` \| `request_changes`, by the same rule as the document: any blocker or unanswered question that is `open`, `regressed` or `partial` ⇒ `request_changes`. A finding with `regraded_to` does not count, because its successor does |
 | `scope` | the pinned range and counts. `inferences` lists every Phase-0 inference (mandatory in CI mode, protocol.md §24) |
 | `scope.host` | optional, `azure` or `github`: where the PR lives. The poster uses it when `--host` is not given |
 | `scope.destinations` | optional list of where the review goes: the PR host plus `file` or `confluence` for the document. Phase 0 records it and Phase 7 reads it. The poster ignores it |
@@ -131,6 +131,7 @@ Per finding:
 | `finding`, `pr_comment` | the Evidence paragraph and the PR comment block, verbatim. The JSON carries them so renderers never re-write them |
 | `verify_fixed_when` | the fix-verification contract (protocol.md §18), required for B/Q/M and optional for N |
 | `status` | `open` \| `fixed` \| `regressed` \| `partial` \| `retracted`, updated by re-reviews, with `file:line` evidence in `finding` history |
+| `regraded_to` | optional ID of the finding that now carries what remains of this one, such as `"M9"` on a blocker whose residue is a major. Omit it, or set it to `null`, for every other finding. Keep `status` at `open`, `partial` or `regressed`, whichever the code at the new head shows, and never use `fixed`, because the poster would then tell the author that the criterion was met. The successor is a finding of its own in this file with its own severity, status and criterion, and it alone counts for the verdict and the vote. The poster lists this finding as "re-graded as M9", closes its open thread with a reply that names the successor, and leaves a thread a person resolved alone. It rejects a successor that is not in the file, is `retracted` or leads back to this finding. Remove the field when the finding itself becomes `fixed` or `retracted` |
 | `verification` | `adversarial`: `confirmed`/`weakened`/`inline` (no fan-out ran). `lead_verified`: bool, which must be `true` for every published B/Q/M (protocol.md §6) |
 | `debug_only` | `true` only with the confining guard quoted in `finding` (protocol.md §20). Such items are N at most |
 | `twin` | paired-repo marker (`"<repo>: B2"`) or `null` |
@@ -159,8 +160,9 @@ Per claim:
 | `source` | in place of `command`: a saved output file, relative to `findings.json` and inside its directory, for output too slow to re-run, such as a Gradle test report. Never `findings.json` itself |
 | `expected` | one string or a list of strings, each of which must appear in the output. A string that starts or ends with a digit must not run into the rest of a longer number or word, so `10` does not match `110`, `10.5`, `1,10` or `ab10f`. In the output of `manifest_stats.py` each string must also start its line, so `commits: 1` does not match the `unticketed non-merge commits: 1` line. Quote the label from its first word |
 
-The `evidence` and `claims` fields are additive, so the schema stays `pr-review/v1`. A file without `evidence` is valid, and
-an older poster ignores the field and posts the thread without the image.
+The `evidence`, `claims` and `regraded_to` fields are additive, so the schema stays `pr-review/v1`. A file without `evidence` is valid, and
+an older poster ignores the field and posts the thread without the image. An older poster also
+ignores `regraded_to`, so it still counts the re-graded blocker and refuses an approving verdict.
 
 ## Rules
 

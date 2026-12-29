@@ -214,6 +214,133 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(['M1'], [o['id'] for o in outside])
 
 
+class RegradedTest(unittest.TestCase):
+    """A finding whose rest moved to another finding (`regraded_to`, template.md "Fixed or re-graded")."""
+
+    def regraded(self, status='partial', successor='open', severity='major', verdict='approve_with_comments'):
+        return doc(finding('B1', 'blocker', status, regraded_to='M9'), finding('M9', severity, successor), verdict=verdict)
+
+    def run_case(self, t, status='partial'):
+        """What reconcile does to B1's existing thread. M9 already has a thread of its own."""
+        host = FakeHost()
+        post_review.reconcile(host, self.regraded(status), {'B1': t, 'M9': thread(9, ACTIVE)})
+        return host.calls
+
+    def test_the_successor_decides_the_verdict_and_the_vote(self):
+        for status in ('open', 'regressed', 'partial'):
+            with self.subTest(status=status):
+                d = self.regraded(status)
+                self.assertEqual([], post_review.validate(d))
+                self.assertEqual('approve_with_suggestions', post_review.compute_vote(d, {}, False))
+        self.assertEqual('approve', post_review.compute_vote(self.regraded(successor='fixed'), {}, False))
+
+    def test_a_successor_that_is_a_blocker_still_gates(self):
+        d = self.regraded(severity='blocker')
+        self.assertEqual(["verdict 'approve_with_comments' but blockers still gate: M9"], post_review.validate(d))
+        self.assertEqual('waiting_for_author', post_review.compute_vote(d, {}, False))
+
+    def test_a_regraded_question_no_longer_gates(self):
+        d = doc(finding('Q1', 'question', regraded_to='M9'), finding('M9', 'major'), verdict='approve_with_comments')
+        self.assertEqual('approve_with_suggestions', post_review.compute_vote(d, {}, False))
+
+    def problems(self, *findings):
+        return post_review.validate(doc(*findings))
+
+    def test_a_successor_must_be_another_finding_that_still_stands(self):
+        for successor in ('M8', '', ['M9'], 9):
+            with self.subTest(successor=successor):
+                self.assertEqual([f'B1: regraded_to {successor!r} is not the ID of a finding in this file'],
+                                 self.problems(finding('B1', 'blocker', 'partial', regraded_to=successor), finding('M9', 'major')))
+        self.assertIn('B1: regraded_to M9 is retracted', self.problems(
+            finding('B1', 'blocker', 'partial', regraded_to='M9'), finding('M9', 'major', 'retracted'))[0])
+        self.assertEqual([], self.problems(finding('B1', 'blocker', 'partial', regraded_to=None)))
+
+    def test_successors_never_lead_back(self):
+        self.assertEqual(['B1: regraded_to leads back to B1'],
+                         self.problems(finding('B1', 'blocker', 'partial', regraded_to='B1')))
+        self.assertEqual(['B1: regraded_to leads back to B1', 'M9: regraded_to leads back to M9'], self.problems(
+            finding('B1', 'blocker', 'partial', regraded_to='M9'), finding('M9', 'major', regraded_to='B1'),
+            finding('M7', 'major', regraded_to='B1')))
+        # A chain is fine: a later re-review may re-grade the successor too.
+        self.assertEqual([], post_review.validate(doc(
+            finding('B1', 'blocker', 'partial', regraded_to='M9'), finding('M9', 'major', 'partial', regraded_to='N2'),
+            finding('N2', 'nit'), verdict='approve_with_comments')))
+
+    def test_only_a_finding_with_something_left_can_be_regraded(self):
+        for status in ('fixed', 'retracted'):
+            with self.subTest(status=status):
+                self.assertEqual([f'B1: regraded_to needs the status open, partial or regressed, not {status!r}'],
+                                 self.problems(finding('B1', 'blocker', status, regraded_to='M9'), finding('M9', 'major')))
+
+    def test_an_active_thread_is_closed_without_claiming_a_fix(self):
+        for status in ('open', 'regressed', 'partial'):
+            with self.subTest(status=status):
+                self.assertEqual([('reply', 1, 'Re-graded as M9'), ('status', 1, 'closed')],
+                                 self.run_case(thread(1, ACTIVE), status))
+
+    def test_a_closed_thread_stays_closed_and_names_the_successor_once(self):
+        fixed = thread(1, BOT, ['x', 'Verified fixed at `abc` (criterion met). _pr-review B1_'])
+        self.assertEqual([('reply', 1, 'Re-graded as M9')], self.run_case(fixed, 'regressed'))
+        told = thread(1, BOT, ['x', 'Re-graded as M9 at `abc`. The rest of this finding is tracked there. _pr-review B1_'])
+        self.assertEqual([], self.run_case(told))
+        other = thread(1, BOT, ['x', 'Re-graded as M91 at `abc`. The rest of this finding is tracked there. _pr-review B1_'])
+        self.assertEqual([('reply', 1, 'Re-graded as M9')], self.run_case(other))
+
+    def test_a_thread_a_person_resolved_is_left_alone(self):
+        self.assertEqual([], self.run_case(thread(1, HUMAN), 'partial'))
+
+    def test_a_regraded_finding_gets_no_new_thread(self):
+        d = self.regraded()
+        self.assertEqual({'M9'}, set(post_review.plan_anchors(d, {}, {'a.kt'})))
+        host = FakeHost(anchorable=False)
+        threads, outside = post_review.reconcile(host, d, {})
+        self.assertEqual(['create'], host.kinds())
+        self.assertEqual(['M9'], [f['id'] for f in outside])
+
+    def test_the_successor_is_posted_before_the_old_thread_closes(self):
+        # A run that fails between the 2 calls must not leave the blocker closed and its rest unposted.
+        host = FakeHost()
+        post_review.reconcile(host, self.regraded(), {'B1': thread(1, ACTIVE)})
+        self.assertEqual(['create', 'reply', 'status:closed'], host.kinds())
+
+    def test_the_summary_names_the_successor(self):
+        body = post_review.summary_body(self.regraded())
+        self.assertIn('| B1 | Blocker | B1 | `a.kt:3` | re-graded as M9 |', body)
+        self.assertIn('| M9 | Major | M9 | `a.kt:3` | open |', body)
+        nits = post_review.summary_body(doc(finding('N1', 'nit', regraded_to='M9'), finding('M9', 'major')))
+        self.assertNotIn('**Nits**', nits)
+
+    def test_the_reply_is_recognised_as_the_posters(self):
+        for footers in (True, False):
+            with self.subTest(footers=footers):
+                host = StatefulHost()
+                host.create_thread(post_review.finding_body(finding('B1', 'blocker'), footer=footers))
+                post_review.reconcile(host, self.regraded(), {'B1': host.threads()[0]}, footers=footers)
+                comments = host.threads_store[0]['comments']
+                self.assertTrue(comments[-1].startswith(
+                    'Re-graded as M9 at `abc123def456`. The rest of this finding is tracked there.'))
+                self.assertEqual('B1' if footers else None, post_review.marker_of(comments[-1]))
+                self.assertTrue(post_review.resolved_by_poster(comments))
+        self.assertFalse(post_review.resolved_by_poster(['x', 'Re-graded as M9 at `abc`. Thanks, I agree.']))
+
+    def test_a_finding_that_mentions_a_regrade_was_not_resolved_by_the_poster(self):
+        body = post_review.finding_body(finding('M9', 'major', pr_comment='Re-graded as a major, because the rest is cosmetic.'))
+        self.assertFalse(post_review.resolved_by_poster([body]))
+
+    def test_a_rerun_changes_nothing_and_undoing_the_regrade_reopens(self):
+        host, d = StatefulHost(), doc(finding('B1', 'blocker'))
+        post_review.run(host, d, flags(), host_name='azure', pr=1)
+        d = self.regraded()
+        post_review.run(host, d, flags(), host_name='azure', pr=1)
+        self.assertEqual([BOT, ACTIVE], [t['status'] for t in host.threads_store])
+        before = [list(t['comments']) for t in host.threads_store]
+        post_review.run(host, d, flags(), host_name='azure', pr=1)
+        self.assertEqual(before, [t['comments'] for t in host.threads_store])
+        del d['findings'][0]['regraded_to']
+        post_review.run(host, d, flags(), host_name='azure', pr=1)
+        self.assertEqual(ACTIVE, host.threads_store[0]['status'])
+
+
 class FakeHttp:
     """Stands in for post_review.Http: records calls and replays scripted responses or errors."""
 
