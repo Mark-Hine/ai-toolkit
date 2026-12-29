@@ -1,5 +1,5 @@
 ---
-verified: 2026-11-23
+verified: 2026-12-29
 sources: inline
 ---
 
@@ -164,6 +164,11 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - Quote: "Swift Package Manager as a library"
 - Confirmed: 2026-11-23 (browser)
 
+### DEVICE-HUB
+- URL: https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub
+- Quote: "when you run your app on a simulator, Device Hub opens a compact window that you can expand to show the sidebar."
+- Confirmed: 2026-12-29 (apple-json)
+
 ### XCODE-BUILD
 - URL: https://developer.apple.com/documentation/xcode/build-settings-reference
 - Quote: "A detailed list of individual Xcode build settings that control or change the way a target is built."
@@ -211,8 +216,9 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### PINNING
 - URL: https://cheatsheetseries.owasp.org/cheatsheets/Pinning_Cheat_Sheet.html
-- Quote: "Given that most certificates today are only good for 90 days, using public key pinning can also make the timeline for updating pinsets longer, as you can pin a key where the certificate has not even been issued yet."
-- Confirmed: 2026-11-23 (html)
+- Quote: "Most apps should rely on default TLS validation and avoid pinning, as Android's pinning guidance and Apple's identity pinning guidance advise."
+- Quote: "Never ship a single pin."
+- Confirmed: 2026-12-29 (html)
 
 ### KEYCHAIN
 - URL: https://developer.apple.com/documentation/security/keychain-services

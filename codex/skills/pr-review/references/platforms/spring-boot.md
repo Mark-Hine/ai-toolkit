@@ -65,7 +65,7 @@ Cite the ASVS 5.0.0 chapter and requirement ID ([ASVS5]) and, for an endpoint, t
 Graded against [SEC-OAUTH2] and the Spring Security reference for the pinned line.
 
 - **Filter chain matchers.** Read every `SecurityFilterChain` bean the delta touches. A new endpoint must fall under a matcher that authenticates it. A broad `permitAll()` pattern, or a matcher order where a general rule shadows a specific one, is Major, and a Blocker once verified to expose an authenticated resource.
-- **Method security.** `@PreAuthorize` and `@Secured` do nothing without `@EnableMethodSecurity` (or the older `@EnableGlobalMethodSecurity`). Confirm it is enabled before counting an annotation as a control.
+- **Method security ([METHOD-SECURITY]).** `@PreAuthorize` does nothing without `@EnableMethodSecurity`, and `@Secured` also needs `securedEnabled = true` on it. The older `@EnableGlobalMethodSecurity` turns on neither by default. Confirm the matching setting before counting an annotation as a control.
 - **CSRF.** Disabling CSRF is correct for a stateless bearer-token API and wrong for any cookie-authenticated endpoint. Check which kind the delta adds.
 - **CORS.** `allowCredentials(true)` with a wildcard origin or origin pattern is a finding. Allowed origins come from configuration per environment.
 
@@ -86,14 +86,14 @@ This is where the pack expresses protocol.md §16. The class that performs block
 
 ## Outbound calls (Feign and HTTP clients)
 
-- **Timeouts ([OPENFEIGN]).** Set `connectTimeout` and `readTimeout` per Feign client or in `default`. `RestTemplate`, `RestClient` and `WebClient` have no default read timeout, so a new one without explicit timeouts can hang a request thread indefinitely. State the effective timeout for the pinned version.
+- **Timeouts ([OPENFEIGN]).** Set `connectTimeout` and `readTimeout` per Feign client or in `default`. `RestTemplate`, `RestClient` and `WebClient` have no default read timeout, so a new one without explicit timeouts can hang a request thread indefinitely. Spring Framework 7.1 deprecates `RestTemplate` in favour of `RestClient` ([REST-TEMPLATE]). State the effective timeout for the pinned version.
 - **Retries.** Spring Cloud OpenFeign creates `Retryer.NEVER_RETRY` by default, which differs from plain Feign. A retry added in the delta must target idempotent calls only. Retrying a token exchange or a one-time code redemption is a Blocker once verified, because the second attempt fails or double-spends.
 - **Error decoding.** Without a custom `ErrorDecoder`, every non-2xx becomes a `FeignException` and usually a 500 upstream. A new call path needs a decision about which upstream statuses pass through.
 - **Overloads.** Two Feign methods on the same path with different parameters must produce the intended request. Check the query and body the new overload actually sends.
 
 ## Tests and build
 
-- **Test scope ([BOOT-TESTING]).** `@WebMvcTest` slices cover binding, validation and error mapping with `MockMvc`. `@SpringBootTest` covers wiring and configuration. A controller test that mocks the service and only asserts the mock was called proves nothing about the contract, so the assertions should cover status, body and headers. Check test annotations against the pinned line, because `@MockBean` is deprecated from Boot 3.4 in favour of `@MockitoBean` and Boot 4 moves `@WebMvcTest` into its own module (verify per protocol.md §13).
+- **Test scope ([BOOT-TESTING]).** `@WebMvcTest` slices cover binding, validation and error mapping with `MockMvc`. `@SpringBootTest` covers wiring and configuration. A controller test that mocks the service and only asserts the mock was called proves nothing about the contract, so the assertions should cover status, body and headers. Check test annotations against the pinned line, because Boot 4 removed `@MockBean` and `@SpyBean`, which 3.4 deprecated, in favour of `@MockitoBean` and `@MockitoSpyBean` ([BOOT-4-MIGRATION]). It also moved `@WebMvcTest` into its own module.
 - **Tests that cannot fail.** Assertions on a mock's own stubbed return value, `verify` without argument matchers on the changed parameter, tests with no assertions, or `@Disabled` added in the delta. Grade by the risk of the path the test pretends to cover. It is a Blocker only when that path is a protocol.md §3 surface such as auth, money or privacy, and Major otherwise (generic.md "Tests"). A CI step that cannot fail is always a Blocker (protocol.md §3).
 - **Auth paths.** New OAuth, token and refresh code needs tests for the failure paths: bad verifier, expired or replayed code, wrong client, and missing optional parameters. Happy-path-only coverage for an auth change is Major.
 - **Build files.** Read `build.gradle`/`pom.xml`, version catalogs, lockfiles and `dependencySubstitution` changes. A forced version without a comment is a Question.
@@ -166,6 +166,9 @@ The sentence each key rests on, and the date it was last confirmed on the live p
 | [ACTUATOR-ENDPOINTS] | https://docs.spring.io/spring-boot/reference/actuator/endpoints.html ("only the health endpoint is exposed over HTTP") |
 | [EXTERNAL-CONFIG] | https://docs.spring.io/spring-boot/reference/features/external-config.html |
 | [BOOT-TESTING] | https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html (`@WebMvcTest`, `@SpringBootTest`, MockMvc) |
+| [BOOT-4-MIGRATION] | https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide (what Boot 4 removed, renamed and moved) |
+| [REST-TEMPLATE] | https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/client/RestTemplate.html (deprecated for removal, use `RestClient`) |
+| [METHOD-SECURITY] | https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html (`@EnableMethodSecurity`, `securedEnabled`) |
 | [ORACLE-SECCODE] | https://www.oracle.com/java/technologies/javase/seccodeguide.html |
 | [ASVS5] | https://github.com/OWASP/ASVS/tree/v5.0.0/5.0 (OWASP ASVS 5.0.0, project page https://owasp.org/projects/asvs) |
 | [API-TOP10-2023] | https://api-security.owasp.org/editions/2023/en/0x11-t10 |
@@ -187,6 +190,9 @@ The sentence each key rests on, and the date it was last confirmed on the live p
 [ACTUATOR-ENDPOINTS]: https://docs.spring.io/spring-boot/reference/actuator/endpoints.html
 [EXTERNAL-CONFIG]: https://docs.spring.io/spring-boot/reference/features/external-config.html
 [BOOT-TESTING]: https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html
+[BOOT-4-MIGRATION]: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide
+[REST-TEMPLATE]: https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/client/RestTemplate.html
+[METHOD-SECURITY]: https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html
 [ORACLE-SECCODE]: https://www.oracle.com/java/technologies/javase/seccodeguide.html
 [ASVS5]: https://github.com/OWASP/ASVS/tree/v5.0.0/5.0
 [API-TOP10-2023]: https://api-security.owasp.org/editions/2023/en/0x11-t10

@@ -1,5 +1,5 @@
 ---
-verified: 2026-11-23
+verified: 2026-12-29
 sources: inline
 ---
 
@@ -79,6 +79,11 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - Quote: "Accessibility in Jetpack Compose"
 - Confirmed: 2026-11-23 (html)
 
+### COMPOSE-TEST-V2
+- URL: https://developer.android.com/develop/ui/compose/testing/migrate-v2
+- Quote: "For a list of the deprecated v1 APIs, see API mappings."
+- Confirmed: 2026-12-29 (html)
+
 ### COMPOSE-API
 - URL: https://github.com/androidx/androidx/blob/androidx-main/compose/docs/compose-api-guidelines.md
 - Quote: "Element functions MUST NOT accept multiple Modifier parameters."
@@ -126,8 +131,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### GRADLE-DOCS
 - URL: https://docs.gradle.org/current/userguide/best_practices_general.html
-- Quote: "General Gradle Best Practices"
-- Confirmed: 2026-11-23 (html)
+- Quote: "Prefer the Kotlin DSL (build.gradle.kts) over the Groovy DSL (build.gradle) when authoring new builds or creating new subprojects in existing builds."
+- Confirmed: 2026-12-29 (html)
 
 ### VERSION-CATALOGS
 - URL: https://docs.gradle.org/current/userguide/version_catalogs.html
@@ -136,8 +141,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### KSP
 - URL: https://kotlinlang.org/docs/ksp-overview.html
-- Quote: "Kotlin Symbol Processing (KSP) is a source code generation framework for Kotlin."
-- Confirmed: 2026-11-23 (html)
+- Quote: "Kotlin Symbol Processing (KSP) is a framework for Kotlin source code generation."
+- Confirmed: 2026-12-29 (html)
 
 ### RELEASES
 - URL: https://kotlinlang.org/docs/releases.html
@@ -161,8 +166,9 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### PINNING
 - URL: https://cheatsheetseries.owasp.org/cheatsheets/Pinning_Cheat_Sheet.html
-- Quote: "Given that most certificates today are only good for 90 days, using public key pinning can also make the timeline for updating pinsets longer, as you can pin a key where the certificate has not even been issued yet."
-- Confirmed: 2026-11-23 (html)
+- Quote: "Most apps should rely on default TLS validation and avoid pinning, as Android's pinning guidance and Apple's identity pinning guidance advise."
+- Quote: "Never ship a single pin."
+- Confirmed: 2026-12-29 (html)
 
 ### TOP10-2024
 - URL: https://owasp.org/projects/mobile-top-10

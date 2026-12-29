@@ -42,6 +42,7 @@ Canonical URLs for {@fetch} and citing. The sentence each page is cited for, con
 ## Build
 - App Store upcoming requirements (minimum Xcode/SDK to upload, with effective dates. Look the current floor up at review time, never recall it): https://developer.apple.com/news/upcoming-requirements/
 - Xcode ↔ macOS ↔ SDK table: https://developer.apple.com/xcode/system-requirements · Xcode release notes: https://developer.apple.com/documentation/xcode-release-notes
+- Device Hub, which shows simulators and paired devices from Xcode 27 in place of the Simulator app: https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub
 - Adding package dependencies (version rules, and commit `Package.resolved`): https://developer.apple.com/documentation/xcode/adding-package-dependencies-to-your-app
 - Editing a package dependency as a local package: https://developer.apple.com/documentation/xcode/editing-a-package-dependency-as-a-local-package
 - Swift Package Manager: https://www.swift.org/documentation/package-manager/ (`swift package describe|show-dependencies|update`)

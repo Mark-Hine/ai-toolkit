@@ -1,5 +1,5 @@
 ---
-verified: 2026-11-23
+verified: 2026-12-29
 sources: inline
 ---
 
@@ -82,8 +82,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### DATA-CLASSES
 - URL: https://kotlinlang.org/docs/data-classes.html
-- Quote: "Data classes in Kotlin are primarily used to hold data."
-- Confirmed: 2026-11-23 (html)
+- Quote: "A data class is a class designed to make it easier to work with the data it holds."
+- Confirmed: 2026-12-29 (html)
 
 ### WELCOME
 - URL: https://learn.microsoft.com/en-us/style-guide/welcome/

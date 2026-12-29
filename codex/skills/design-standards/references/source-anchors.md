@@ -1,5 +1,5 @@
 ---
-verified: 2026-11-23
+verified: 2026-12-29
 sources: inline
 ---
 
@@ -46,9 +46,9 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### HIG-APP-ICONS
 - URL: https://developer.apple.com/design/human-interface-guidelines/app-icons
-- Quote: "In iOS, iPadOS, and macOS, people can choose whether their Home Screen app icons are default, dark, clear, or tinted in appearance."
+- Quote: "In iOS, iPadOS, macOS, and watchOS, you can provide icons in one of two formats: nonlayered bitmap images (such as PNG) or layered Icon Composer files."
 - Quote: "iOS, iPadOS, macOS Square Rounded rectangle (square) 1024x1024 px Layered"
-- Confirmed: 2026-11-23 (apple-json)
+- Confirmed: 2026-12-29 (apple-json)
 
 ### HIG-LAYOUT
 - URL: https://developer.apple.com/design/human-interface-guidelines/layout
@@ -116,6 +116,11 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - Quote: "For apps targeting Android 16 (API level 36), orientation, resizability, and aspect ratio restrictions no longer apply on displays with smallest width >= 600dp."
 - Quote: "Additionally, onBackPressed is not called and KeyEvent.KEYCODE_BACK is not dispatched anymore."
 - Confirmed: 2026-11-23 (html)
+
+### AND-ADAPTIVE
+- URL: https://developer.android.com/jetpack/androidx/releases/compose-material3-adaptive
+- Quote: "Deprecate currentWindowAdaptiveInfo and introduce V2 of it"
+- Confirmed: 2026-12-29 (html)
 
 ### AND-A11Y
 - URL: https://developer.android.com/guide/topics/ui/accessibility/apps

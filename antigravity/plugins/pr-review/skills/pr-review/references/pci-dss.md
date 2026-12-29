@@ -2,6 +2,7 @@
 verified: 2026-09-16
 sources:
   - https://www.pcisecuritystandards.org/document_library/
+  - https://www.pcisecuritystandards.org/faqs/1573/
 ---
 
 # PCI DSS orientation map
@@ -25,7 +26,7 @@ Cite a requirement as `PCI DSS 4.0.1 Req 3.4.1` with [PCI-DSS].
 | 3.3.1 · 3.3.1.2 · 3.3.1.3 | SAD is not stored after authorization, even if encrypted. The card verification code, PIN and PIN block are not stored after authorization | CVV or PIN written to a database, preferences, a log, a crash report, an HTTP-inspector store or a screenshot cache |
 | 3.3.3 | Issuers and companies that support issuing services may store SAD only for a legitimate, documented issuing business need, and must secure it | An issuer app that shows a CVV may display it, but must not keep it on the device |
 | 3.4.1 | PAN is masked when displayed, with the BIN and last four at most, unless there is a legitimate business need to see more | Full PAN on a list screen or in a recents thumbnail, or an endpoint returning the full PAN to a screen that shows only the last four |
-| 3.5.1 | PAN is rendered unreadable anywhere it is stored, by hashing, truncation, tokenisation or strong encryption | PAN in an unencrypted local store, cache or log |
+| 3.5.1 · 3.5.1.1 | PAN is rendered unreadable anywhere it is stored, by a keyed hash of the whole PAN, truncation, tokenisation or strong encryption. A hash without a key does not count ([PCI-HASHING]) | PAN in an unencrypted local store, cache or log, or stored as a plain SHA-256 |
 | 4.2.1 | Strong cryptography protects PAN in transit over open public networks, and only trusted keys and certificates are accepted | TLS configuration, cleartext permitted, trust-all managers and pinning posture, which pair with NETWORK-1 and NETWORK-2 |
 | 6.2.1 · 6.3.1 · 6.3.2 | Bespoke software is developed securely, vulnerabilities are identified and managed, and an inventory of bespoke and third-party components is kept | Dependency scanning in CI and an SBOM or lockfile, which pair with CODE-3 |
 | 8.4.2 | MFA for all non-console access into the CDE | Rarely the app's obligation. It matters where the app is an admin channel |
@@ -39,3 +40,4 @@ cite them for one.
 
 <!-- Source links -->
 [PCI-DSS]: https://www.pcisecuritystandards.org/document_library/
+[PCI-HASHING]: https://www.pcisecuritystandards.org/faqs/1573/

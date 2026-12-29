@@ -2,7 +2,7 @@
 name: run-app
 description: Build, install, launch and screenshot an iOS debug scheme on a simulator via xcodebuild and xcrun simctl, and run a journey on it when one is named.
 argument_hint: "[simulator name] [scheme] [journey]"
-allowed_tools: Bash(xcodebuild -version*), Bash(xcodebuild -list *), Bash(xcodebuild build *), Bash(xcodebuild -showBuildSettings *), Bash(xcrun simctl list *), Bash(xcrun simctl boot *), Bash(xcrun simctl bootstatus *), Bash(xcrun simctl install *), Bash(xcrun simctl launch *), Bash(xcrun simctl openurl *), Bash(xcrun simctl io *), Bash(xcrun simctl ui *), Bash(xcrun simctl spawn * log show *), Bash(open -a Simulator*), Bash(pod install*), Bash(axe --help), Bash(axe describe-ui *), Bash(axe tap *), Bash(axe type *), Bash(axe gesture *), Bash(axe button *), Bash(axe screenshot *)
+allowed_tools: Bash(xcodebuild -version*), Bash(xcodebuild -list *), Bash(xcodebuild build *), Bash(xcodebuild -showBuildSettings *), Bash(xcrun simctl list *), Bash(xcrun simctl boot *), Bash(xcrun simctl bootstatus *), Bash(xcrun simctl install *), Bash(xcrun simctl launch *), Bash(xcrun simctl openurl *), Bash(xcrun simctl io *), Bash(xcrun simctl ui *), Bash(xcrun simctl spawn * log show *), Bash(open -a Simulator*), Bash(open -a DeviceHub*), Bash(pod install*), Bash(axe --help), Bash(axe describe-ui *), Bash(axe tap *), Bash(axe type *), Bash(axe gesture *), Bash(axe button *), Bash(axe screenshot *)
 preamble: playbook
 ---
 
@@ -14,7 +14,8 @@ the project's workspace, default debug scheme and bundle id from its {@project_f
 1. `xcodebuild -version`, then `xcodebuild -list -workspace <ws>` and confirm the scheme exists. CocoaPods repos: run `pod install`
    first when `Pods/` is missing or `Podfile.lock` changed. SwiftPM-only repos need nothing.
 2. `xcrun simctl list devices available`, then record the selected simulator UDID and use it for every subsequent command. If the simulator is not `Booted`, run `xcrun simctl boot <udid>`, then
-   `xcrun simctl bootstatus <udid> -b`. `open -a Simulator` when the caller wants to watch.
+   `xcrun simctl bootstatus <udid> -b`. When the caller wants to watch, `open -a DeviceHub`, or `open -a Simulator`
+   before Xcode 27.
 3. Build: `xcodebuild build -workspace <ws> -scheme "<scheme>" -destination 'platform=iOS Simulator,id=<udid>'
    -derivedDataPath <scratchpad>/DerivedData -quiet`. On failure re-run without `-quiet` and quote the first `error:` lines.
 4. Locate the product: `xcodebuild -showBuildSettings … | grep -E 'BUILT_PRODUCTS_DIR|FULL_PRODUCT_NAME'`.

@@ -13,7 +13,8 @@ the project's workspace, default debug scheme and bundle id from its `AGENTS.md`
 1. `xcodebuild -version`, then `xcodebuild -list -workspace <ws>` and confirm the scheme exists. CocoaPods repos: run `pod install`
    first when `Pods/` is missing or `Podfile.lock` changed. SwiftPM-only repos need nothing.
 2. `xcrun simctl list devices available`, then record the selected simulator UDID and use it for every subsequent command. If the simulator is not `Booted`, run `xcrun simctl boot <udid>`, then
-   `xcrun simctl bootstatus <udid> -b`. `open -a Simulator` when the caller wants to watch.
+   `xcrun simctl bootstatus <udid> -b`. When the caller wants to watch, `open -a DeviceHub`, or `open -a Simulator`
+   before Xcode 27.
 3. Build: `xcodebuild build -workspace <ws> -scheme "<scheme>" -destination 'platform=iOS Simulator,id=<udid>'
    -derivedDataPath <scratchpad>/DerivedData -quiet`. On failure re-run without `-quiet` and quote the first `error:` lines.
 4. Locate the product: `xcodebuild -showBuildSettings … | grep -E 'BUILT_PRODUCTS_DIR|FULL_PRODUCT_NAME'`.

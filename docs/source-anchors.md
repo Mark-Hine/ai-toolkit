@@ -30,7 +30,9 @@ build copies it into each layer. One heading per key:
 
 - **URL** is the page, with an optional fragment.
 - **Quote** is verbatim text from the page, at most 300 characters and two sentences. Repeat the line
-  for a second passage. Use `none (house)` for this repo's own decisions, `none (book)` for a printed
+  for a second passage. Quote the sentence that supports the rule, not the page title, because a title
+  still matches after the guidance under it has changed. A title is fine only for a key that names a
+  whole site or book. Use `none (house)` for this repo's own decisions, `none (book)` for a printed
   source, and `none (offline)` for a page that blocks automated readers, such as Medium, whose bot
   protection turns away both plain requests and headless Chrome. An offline source stays cited but
   unconfirmed, so prefer an official page that says the same thing when one exists.
