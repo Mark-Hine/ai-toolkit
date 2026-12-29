@@ -37,7 +37,7 @@ git clone https://github.com/Mark-Hine/ai-toolkit.git ~/ai-toolkit
 ~/ai-toolkit/claude/install.sh
 ```
 
-The script symlinks the dotfiles and shared personal preferences, creates `~/.claude/machine.md` from `home/machine.md.example` if missing, merges the settings snippet without overwriting your own keys (backups are written beside the file), adds the marketplace and installs the six plugins. Re-run it after `git pull`. Requires `claude`, `git`, `jq`.
+The script symlinks the dotfiles and shared personal preferences, creates `~/.claude/machine.md` from `home/machine.md.example` if missing, merges the settings snippet without overwriting your own keys (backups are written beside the file), adds the marketplace and installs the 7 plugins. It stops without changing anything when your `settings.json` is not valid JSON. Re-run it after `git pull` to pick up a new plugin, rule file or setting. Requires `claude`, `git`, `jq`.
 
 ## Customise
 

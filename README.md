@@ -16,7 +16,7 @@ My portable setup for AI coding agents. It gives Claude Code, OpenAI Codex and G
 | `toolkit` | Multi-agent orchestration (`orchestrate`), plus audit and pre-PR check skills for maintaining this repo | 2.0.0 |
 <!-- plugin-versions:end -->
 
-Versions are the Claude Code plugin versions, which installs pin to. `scripts/build/build.py` keeps this column current.
+Versions are the Claude Code plugin versions, which installs from GitHub pin to. `scripts/build/build.py` keeps this column current.
 
 `shared/guidance/` holds the Git, Kotlin, design and writing preferences that every agent loads.
 
@@ -64,7 +64,11 @@ git -C ~/ai-toolkit pull
 ~/ai-toolkit/antigravity/install.sh
 ```
 
-The rerun matters. Claude Code plugins are pinned to a version, and the Codex installer copies its agents and settings, so neither picks up a change until the installer runs again.
+What the rerun does depends on the agent:
+
+- **Claude Code** loads its rules and plugins from the checkout, so an edit to an existing file is live in the next session. Rerun the installer to pick up a new plugin, a new rule file or a changed setting. When the marketplace is `Mark-Hine/ai-toolkit` on GitHub instead, plugins are pinned to a version and need the rerun every time.
+- **Codex** links its skills and guidance, but gets copies of its agents and settings, so it needs the rerun every time.
+- **Antigravity** links its plugins to the checkout, so an edit is live in the next session. Rerun the installer to pick up a new plugin or guidance file.
 
 ## Releases
 
