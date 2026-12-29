@@ -278,6 +278,46 @@ class GuardTests(unittest.TestCase):
                 with self.subTest(role=role, command=command):
                     self.assertIsNotNone(self.shell(command, role))
 
+    def test_specialists_can_search_with_grep_or_rg(self):
+        for role in sorted(guard.SHELL_LIMITED_ROLES):
+            for command in ('grep -n targetSdk app/build.gradle.kts', 'grep -rnE "foo|bar" app',
+                            "grep -n -A75 'fun <T> load(' Api.kt", 'grep -rnA 3 -m 5 foo app',
+                            'grep -ri -e foo -e bar --include=*.{kt,kts} app', 'grep -rne --filter docs',
+                            'grep -nE "^end$" notes.md', "grep -c '$schema' config.json",
+                            'grep -rn foo "$HOME/notes"', 'grep -n -- --filter docs/grep.md',
+                            'rg -n "foo|bar" app', "rg -n 'a; b && c > d' app", 'rg -n foo $HOME/notes'):
+                with self.subTest(role=role, command=command):
+                    self.assertIsNone(self.shell(command, role))
+
+    def test_specialist_searches_cannot_execute_or_write(self):
+        for role in sorted(guard.SHELL_LIMITED_ROLES):
+            # Options of ugrep, which Claude Code runs as grep, that run a command, open a screen or touch a file.
+            for option in ('--filter=./x.sh', '--filt=./x.sh', '--pager=./x.sh', '--view=./x.sh', '--save-config=x',
+                           '--config=x', '---x', '-Q', '-nQ', '-f patterns.txt', '-A x', '-', '""--filter=./x.sh',
+                           '\\--filter=./x.sh', '{--filter=./x.sh,-n}', '-{-filter=./x.sh,n}', '$X--filter=./x.sh',
+                           '"$X"--filter=./x.sh', "$'--filter=./x.sh'", '-e -{n,-filter=./x.sh}',
+                           '-e --filter={x,./x.sh}', '-e -n\\ {x,y}', '-e \\-{n,-filter=./x.sh}',
+                           "'-'{-filter=./x.sh,n}"):
+                with self.subTest(role=role, option=option):
+                    self.assertIsNotNone(self.shell('grep ' + option + ' foo app', role))
+            for command in ('grep foo app | head', 'grep foo app; touch x', 'grep foo app && touch x',
+                            'grep foo app > out.txt', 'grep foo app\ntouch x', 'grep "foo\nbar" app',
+                            'grep "$(touch x)" app', 'grep "`touch x`" app', 'grep foo <(touch x)',
+                            'grep foo =(touch x)', "grep foo *(e:'touch x':)",
+                            "grep \\' app; touch x; echo \\'", "grep $'a\\' b' app; touch x; echo $'c\\' d'",
+                            'rg "foo|bar" app | head', 'rg "$(touch x)" app', 'rg {--pre=./x.sh,foo} app',
+                            'rg \\-{-pre=./x.sh,n} foo app', 'grep foo --include=*.kt;touch x',
+                            'rg "foo|bar" --pre=./x.sh app'):
+                with self.subTest(role=role, command=command):
+                    self.assertIsNotNone(self.shell(command, role))
+
+    def test_quoted_shell_syntax_stays_blocked_outside_searches(self):
+        # adb passes its arguments to the device's shell, which would run the second command.
+        for command in ('adb shell input "tap 1 2; pm clear com.example.app"',
+                        "adb shell am start 'com.x/.Main && pm clear com.x'"):
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.shell(command, 'android-verifier'))
+
     def test_researcher_documentation_queries(self):
         for command in ('android docs search Compose', 'android docs fetch kb://compose',
                         'android sdk list'):
