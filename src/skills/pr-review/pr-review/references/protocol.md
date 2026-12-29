@@ -194,9 +194,23 @@ open and unaffected") is part of the scope boundary, so keep it.
 
 - Deliverables: `findings.json` (the canonical output, see `references/output.md`) and the
   markdown document rendered from it, side by side. Names: `pr-review-<source>-to-<target>-YYYY-MM-DD.{json,md}`
-  (promotion) or `pr-review-<branch-or-PR#>-YYYY-MM-DD.{json,md}` (feature). Local runs write them
-  at the repo root, untracked, because the document gets pasted into the PR, not committed. CI runs write
-  to the artifact staging directory instead.
+  (promotion) or `pr-review-<branch-or-PR#>-YYYY-MM-DD.{json,md}` (feature). CI runs write
+  them to the artifact staging directory.
+- **Local runs write to one folder per review**, `.local/pr-reviews/<YYYY-MM-DD>-pr-<number>-<slug>/`,
+  `<YYYY-MM-DD>-<branch>/` when there is no PR number, or `<YYYY-MM-DD>-<source>-to-<target>/` for a
+  promotion. The slug is 2 to 5 words on what the PR does. Replace the slashes in a branch name with
+  hyphens, in the folder name and in the file names. The JSON, the document,
+  `pr-review-evidence/` and every other file about the review go in it. The document gets pasted into
+  the PR, not committed.
+  - Use the main checkout's `.local/`, even from a linked worktree, because removing a worktree
+    deletes its ignored files. When `git rev-parse --path-format=absolute --git-common-dir` ends
+    in `/.git`, the main checkout is its parent. Otherwise, as in a submodule or a bare clone, use
+    `git rev-parse --show-toplevel`.
+  - Run `git check-ignore -q .local/x` there first. If git does not ignore the folder, add `.local/`
+    to `info/exclude` in that common directory, not to the project's `.gitignore`.
+  - A re-review writes to the folder of the review it follows. When that review sits at the repo
+    root, stay there, so its evidence paths still resolve.
+  - A location the user or the project instructions name wins over this one.
 - **Local mode:** nothing is posted to the PR or sent anywhere unless the user asks. When they
   ask, post through a route in `references/posting.md`, dry-run first, and cast no vote unless
   the user asks for one.
