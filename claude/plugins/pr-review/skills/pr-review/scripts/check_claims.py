@@ -26,7 +26,9 @@ Errors (exit 1):
 
 Warnings (printed, exit 0 unless there are errors):
   uncovered a number or commit SHA in a finding, the manifest, the scope note, a carried-over
-            row or the credit list sits in no claim text whose expected output holds it
+            row or the credit list sits in no claim text whose expected output holds it. A commit
+            the claim's command names is covered too. 7 to 40 digits with no separator may be
+            either, so they are covered as a count or as a SHA
   stale     a claim's text is not in the review's prose
   lines     a claim counts lines with `grep -c` or `wc -l`. A line count is a record count only when
             no record sits in a loop or spans lines, so check the loops or count the records
@@ -117,6 +119,11 @@ SIGPIPE_CODES = {-13, 141}
 SPAN_RE = re.compile(r"`[^`\n]*`")
 NUMBER_RE = re.compile(r"\d{1,3}(?:,\d{3})+(?!\d)|\d+")
 SHA_RE = re.compile(r"(?<![\w/.-])[0-9a-f]{7,40}(?![\w])")
+# A commit a command names, alone or in a range. An option's value and a part of a path are not commits.
+COMMIT_ARG_RE = re.compile(r"(?<![\w/=-])[0-9a-f]{7,40}(?!\w)")
+# Digits a reader cannot tell from a short commit SHA. About 1.5% of 9-character SHAs hold no letter.
+DIGITS_RE = re.compile(r"\d{7,40}")
+EITHER = "number or sha"
 MASK_RES = (re.compile(r"\d{4}-\d{2}-\d{2}"),                                     # dates
             re.compile(r"\b[A-Za-z][A-Za-z0-9]*[-_]\d+"),                          # keys, emulator-5554
             re.compile(r"\d+(?:\.\d+)*:\d+"),                                      # ratios, times
@@ -613,14 +620,20 @@ def facts(text, pinned=()):
         if prev and prev.group(1).lower() in LABEL_WORDS or any(w[:3] in MONTHS and len(w) <= 9 and
                                                                  is_month(w) for w in words):
             continue
-        yield s, e, "number", m.group(0).replace(",", "")
+        if not DIGITS_RE.fullmatch(m.group(0)):
+            yield s, e, "number", m.group(0).replace(",", "")
+        elif not is_pinned(m.group(0), pinned):
+            yield s, e, EITHER, m.group(0)
     for m in SHA_RE.finditer(text):
         sha = m.group(0)
         if not (re.search(r"[a-f]", sha) and re.search(r"\d", sha)):
-            continue
-        if any(p and (p.startswith(sha) or sha.startswith(p)) for p in pinned):
-            continue
-        yield m.start(), m.end(), "sha", sha
+            continue  # digits alone were yielded above
+        if not is_pinned(sha, pinned):
+            yield m.start(), m.end(), "sha", sha
+
+
+def is_pinned(sha, pinned):
+    return any(p and (p.startswith(sha) or sha.startswith(p)) for p in pinned)
 
 
 def is_month(word):
@@ -630,8 +643,15 @@ def is_month(word):
 
 
 def covers(claim, kind, value):
+    if kind != "sha" and any(contains(e.replace(",", ""), value) for e in expected_list(claim)):
+        return True
     if kind == "number":
-        return any(contains(e.replace(",", ""), value) for e in expected_list(claim))
+        return False
+    if kind == EITHER:
+        # In the output, only a longer SHA with a letter counts, so a count one digit off is still uncovered.
+        named = COMMIT_ARG_RE.findall(str(claim.get("command") or ""))
+        printed = [t for t in COMMIT_ARG_RE.findall(" ".join(expected_list(claim))) if re.search(r"[a-f]", t)]
+        return any(t.startswith(value) or value.startswith(t) for t in named) or any(t.startswith(value) for t in printed)
     pool = " ".join(expected_list(claim) + [str(claim.get("command") or "")])
     return any(len(t) >= 7 and (t.startswith(value) or value.startswith(t)) for t in re.findall(r"[0-9a-f]{7,40}", pool))
 
