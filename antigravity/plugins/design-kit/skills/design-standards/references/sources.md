@@ -18,7 +18,7 @@ Base URL `https://developer.apple.com/design/human-interface-guidelines/`. Pages
 | HIG-MATERIALS | `/materials` | do not use Liquid Glass in the content layer, standard materials for content |
 | HIG-TYPOGRAPHY | `/typography` | built-in text styles, the size and leading table |
 | HIG-HAPTICS | `/playing-haptics` | use haptics consistently and sparingly |
-| HIG-APP-ICONS | `/app-icons` | 1024 by 1024 px layers in Icon Composer, the default, dark, clear and tinted appearances, effects the system adds, text only when essential |
+| HIG-APP-ICONS | `/app-icons` | 1024 by 1024 px, as layers in Icon Composer or as one flat image, the default, dark, clear and tinted appearances, effects the system adds, text only when essential |
 | HIG-LAYOUT | `/layout` | safe areas, layout margins, no spacing grid |
 | HIG-COLOR | `/color` | semantic colours, dark and increased-contrast variants |
 | HIG-WRITING | `/writing` | verbs on buttons and links, consistent capitalisation for each element type, error messages, avoiding "we" |
@@ -44,6 +44,7 @@ Base URL `https://developer.android.com/`.
 | --- | --- | --- |
 | AND-WSC | `/develop/ui/compose/layouts/adaptive/use-window-size-classes` | five width classes and `supportLargeAndXLargeWidth` |
 | AND-16-LARGE | `/about/versions/16/behavior-changes-16` | orientation and resizability locks ignored at sw600dp for target 36, opt-out ends at 37, predictive back default |
+| AND-ADAPTIVE | `/jetpack/androidx/releases/compose-material3-adaptive` | window size class APIs, and which one a release deprecates |
 | AND-A11Y | `/guide/topics/ui/accessibility/apps` | 48 dp targets, labels |
 | AND-EDGE | `/develop/ui/compose/system/insets` | edge to edge and insets |
 | AND-FONT-SCALE | `/about/versions/14/features#non-linear-font-scaling` | font scaling to 200% |

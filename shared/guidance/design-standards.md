@@ -109,7 +109,7 @@ Rules for building and reviewing UI on Android, iOS and the web. Every rule has 
 - IOS-2 [T1 HIG-MATERIALS] From iOS 26, standard bars and controls adopt Liquid Glass automatically. Do not use Liquid Glass in the content layer. Use standard materials for content backgrounds, and apply glass to custom controls sparingly.
 - IOS-3 [T1 HIG-LAYOUT] Keep controls and readable text inside the safe area. Backgrounds may extend under the status bar, Dynamic Island and home indicator.
 - IOS-4 [T1 HIG-HAPTICS] Use haptics sparingly and consistently, for discrete events such as a success, a warning or a toggle. Each haptic maps to one cause.
-- IOS-5 [T1 HIG-APP-ICONS] Build the app icon from 1024 by 1024 px layers in Icon Composer, and check the default, dark, clear and tinted appearances. Leave highlights, shadows, blurs and glows to the system, and include text only when it is essential to the brand.
+- IOS-5 [T1 HIG-APP-ICONS] Build the app icon at 1024 by 1024 px. Prefer layers in Icon Composer, which control how each part looks in every appearance, and accept a single flat image. Check the default, dark, clear and tinted appearances. Leave highlights, shadows, blurs and glows to the system, and include text only when it is essential to the brand.
 
 ## Web
 

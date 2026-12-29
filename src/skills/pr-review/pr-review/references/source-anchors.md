@@ -1,5 +1,5 @@
 ---
-verified: 2026-11-23
+verified: 2026-12-29
 sources: inline
 ---
 
@@ -170,8 +170,9 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### PINNING
 - URL: https://cheatsheetseries.owasp.org/cheatsheets/Pinning_Cheat_Sheet.html
-- Quote: "Given that most certificates today are only good for 90 days, using public key pinning can also make the timeline for updating pinsets longer, as you can pin a key where the certificate has not even been issued yet."
-- Confirmed: 2026-11-23 (html)
+- Quote: "Most apps should rely on default TLS validation and avoid pinning, as Android's pinning guidance and Apple's identity pinning guidance advise."
+- Quote: "Never ship a single pin."
+- Confirmed: 2026-12-29 (html)
 
 ### TOP10-2024
 - URL: https://owasp.org/projects/mobile-top-10
@@ -182,6 +183,11 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - URL: https://www.pcisecuritystandards.org/document_library/
 - Quote: "PCI DSS Summary of Changes v4.0 to v4.0.1"
 - Confirmed: 2026-11-23 (html)
+
+### PCI-HASHING
+- URL: https://www.pcisecuritystandards.org/faqs/1573/
+- Quote: "After that date, all hashing processes used to render primary account numbers unreadable are required to meet the PCI DSS requirements for keyed cryptographic hashing."
+- Confirmed: 2026-12-29 (html)
 
 ### KOTLIN-NULL-SAFETY
 - URL: https://kotlinlang.org/docs/null-safety.html
@@ -218,10 +224,21 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - Quote: "Core vitals are the most important metrics in Android vitals, and affect the visibility of your app on Google Play."
 - Confirmed: 2026-11-23 (html)
 
+### PLAY-DEADLINES
+- URL: https://support.google.com/googleplay/android-developer/table/12921780
+- Quote: "For policy and product requirement deadlines older than 3 months, check our Developer Program Archive."
+- Confirmed: 2026-12-29 (html)
+
+### ANDROID-17
+- URL: https://developer.android.com/about/versions/17/behavior-changes-17
+- Quote: "If an app targets Android 17 (API level 37) or higher, certificate transparency (CT) is enabled by default."
+- Quote: "Android 17 introduces the ACCESS_LOCAL_NETWORK runtime permission to protect users from unauthorized local network access."
+- Confirmed: 2026-12-29 (html)
+
 ### GRADLE-DOCS
 - URL: https://docs.gradle.org/current/userguide/best_practices_general.html
-- Quote: "General Gradle Best Practices"
-- Confirmed: 2026-11-23 (html)
+- Quote: "Prefer the Kotlin DSL (build.gradle.kts) over the Groovy DSL (build.gradle) when authoring new builds or creating new subprojects in existing builds."
+- Confirmed: 2026-12-29 (html)
 
 ### AGP-BUILD
 - URL: https://developer.android.com/build/optimize-your-build
@@ -235,8 +252,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### KSP
 - URL: https://kotlinlang.org/docs/ksp-overview.html
-- Quote: "Kotlin Symbol Processing (KSP) is a source code generation framework for Kotlin."
-- Confirmed: 2026-11-23 (html)
+- Quote: "Kotlin Symbol Processing (KSP) is a framework for Kotlin source code generation."
+- Confirmed: 2026-12-29 (html)
 
 ## Generic pack
 
@@ -247,8 +264,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### API-TOP10
 - URL: https://owasp.org/projects/api-security-project
-- Quote: "API Security Top 10 2023"
-- Confirmed: 2026-11-23 (html)
+- Quote: "APIs tend to expose endpoints that handle object identifiers"
+- Confirmed: 2026-12-29 (html)
 
 ### ASVS
 - URL: https://owasp.org/projects/asvs
@@ -262,8 +279,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### SEMVER
 - URL: https://semver.org/
-- Quote: "Semantic Versioning 2.0.0"
-- Confirmed: 2026-11-23 (html)
+- Quote: "MAJOR version when you make incompatible API changes"
+- Confirmed: 2026-12-29 (html)
 
 ### TOP10
 - URL: https://owasp.org/projects/top-ten
@@ -371,6 +388,26 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - URL: https://developer.apple.com/news/upcoming-requirements/
 - Quote: "Apps uploaded to App Store Connect must be built with Xcode 26 or later using an SDK for iOS 26"
 - Confirmed: 2026-11-23 (html)
+
+### SCENE-LIFECYCLE
+- URL: https://developer.apple.com/documentation/technotes/tn3187-migrating-to-the-uikit-scene-based-life-cycle
+- Quote: "In the next major release following iOS 26, UIScene lifecycle will be required when building with the latest SDK; otherwise, your app won't launch."
+- Confirmed: 2026-12-29 (apple-json)
+
+### IOS-27-NOTES
+- URL: https://developer.apple.com/documentation/ios-ipados-release-notes/ios-ipados-27-release-notes
+- Quote: "iOS and iPadOS apps built with the 27.0 SDK or later are required to include a launch screen."
+- Confirmed: 2026-12-29 (apple-json)
+
+### DESIGN-COMPAT
+- URL: https://developer.apple.com/documentation/bundleresources/information-property-list/uidesignrequirescompatibility
+- Quote: "The system ignores this key when you build for iOS 27 or later"
+- Confirmed: 2026-12-29 (apple-json)
+
+### CAPTURE-STATE
+- URL: https://developer.apple.com/documentation/swiftui/environmentvalues/isscenecaptured
+- Quote: "Use this value to determine whether the scene is actively being cloned to another destination (like during AirPlay) or is being mirrored or recorded."
+- Confirmed: 2026-12-29 (apple-json)
 
 ### LAUNCH-TIME
 - URL: https://developer.apple.com/documentation/xcode/reducing-your-app-s-launch-time
@@ -521,18 +558,19 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### OAUTH-BROWSER-BCP
 - URL: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps
-- Quote: "OAuth 2.0 for Browser-Based Applications"
-- Confirmed: 2026-11-23 (html)
+- Quote: "The patterns in this section are presented in decreasing order of security."
+- Quote: "This section describes the architecture of a browser-based application that relies on a backend component to handle all OAuth responsibilities and API interactions."
+- Confirmed: 2026-12-29 (html)
 
 ### RFC8252
 - URL: https://datatracker.ietf.org/doc/html/rfc8252
-- Quote: "OAuth 2.0 for Native Apps"
-- Confirmed: 2026-11-23 (html)
+- Quote: "OAuth 2.0 authorization requests from native apps should only be made through external user-agents, primarily the user's browser."
+- Confirmed: 2026-12-29 (html)
 
 ### RFC9700
 - URL: https://www.rfc-editor.org/rfc/rfc9700
-- Quote: "Best Current Practice for OAuth 2.0 Security"
-- Confirmed: 2026-11-23 (html)
+- Quote: "When comparing client redirection URIs against pre-registered URIs, authorization servers MUST utilize exact string matching except for port numbers in localhost redirection URIs of native apps"
+- Confirmed: 2026-12-29 (html)
 
 ### PNPM-OVERRIDES
 - URL: https://pnpm.io/settings/dependency-resolution#overrides
@@ -563,8 +601,8 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### RFC9457
 - URL: https://www.rfc-editor.org/rfc/rfc9457
-- Quote: "Problem Details for HTTP APIs"
-- Confirmed: 2026-11-23 (html)
+- Quote: "This document defines a "problem detail" to carry machine-readable details of errors in HTTP response content to avoid the need to define new error response formats for HTTP APIs."
+- Confirmed: 2026-12-29 (html)
 
 ### DI-CTOR
 - URL: https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html
@@ -588,18 +626,28 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### EXTERNAL-CONFIG
 - URL: https://docs.spring.io/spring-boot/reference/features/external-config.html
-- Quote: "Externalized Configuration"
-- Confirmed: 2026-11-23 (html)
+- Quote: "Spring Boot attempts to validate @ConfigurationProperties classes whenever they are annotated with Spring's @Validated annotation."
+- Confirmed: 2026-12-29 (html)
 
 ### BOOT-TESTING
 - URL: https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html
-- Quote: "Testing Spring Boot Applications"
-- Confirmed: 2026-11-23 (html)
+- Quote: "If you want to focus only on the web layer and not start a complete ApplicationContext, consider using @WebMvcTest instead."
+- Confirmed: 2026-12-29 (html)
 
 ### ORACLE-SECCODE
 - URL: https://www.oracle.com/java/technologies/javase/seccodeguide.html
-- Quote: "Secure Coding Guidelines for Java SE"
-- Confirmed: 2026-11-23 (html)
+- Quote: "Deserialization of untrusted data is inherently dangerous and should be avoided."
+- Confirmed: 2026-12-29 (html)
+
+### BOOT-4-MIGRATION
+- URL: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide
+- Quote: "Spring Boot's @MockBean and @SpyBean support has been removed in this release, in favor of @MockitoBean and @MockitoSpyBean support."
+- Confirmed: 2026-12-29 (html)
+
+### METHOD-SECURITY
+- URL: https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html
+- Quote: "To use the @Secured annotation, you should first change your Method Security declaration to enable it like so:"
+- Confirmed: 2026-12-29 (html)
 
 ### API-TOP10-2023
 - URL: https://api-security.owasp.org/editions/2023/en/0x11-t10
@@ -628,5 +676,5 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 
 ### LICENSE-PLUGIN
 - URL: https://github.com/hierynomus/license-gradle-plugin
-- Quote: "Manage your license(s)"
-- Confirmed: 2026-11-23 (html)
+- Quote: "licenseMain (LicenseCheck) : checks for header consistency in the main source set"
+- Confirmed: 2026-12-29 (html)
