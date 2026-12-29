@@ -8,7 +8,10 @@ live only in the summary, so they never add a thread that a comment-resolution p
 the author resolve. Re-runs are idempotent: each thread ends with a readable footer such as
 `_pr-review M1 · ..._`, so an existing thread is updated (resolved when the finding is fixed,
 reactivated on regression) instead of duplicated. The legacy `[pr-review:M1]` marker is still
-recognised.
+recognised. Only a comment that ends with the footer counts, so a person who mentions it is ignored.
+
+Nothing is posted, and no vote is cast, unless the PR's latest commit is the reviewed one in
+`scope.source_head`, or when a finding reuses the ID of a different finding already on the PR.
 
 A thread a human resolved as won't fix or by design is never reopened, and a human-resolved
 Question thread counts as answered and stops gating the vote.
@@ -61,9 +64,12 @@ FOOTER = "_pr-review {id} · see the review summary on this PR for every finding
 REPLY_FOOTER = "_pr-review {id}_"
 SUMMARY_FOOTER = "_pr-review summary_"
 SUMMARY_ID = "summary"
-# The footer is wrapped in underscores for italics, so the ID ends at any non-alphanumeric.
-MARKER_RE = re.compile(r"pr-review (summary|[BQMN]\d+)(?![A-Za-z0-9])")
-LEGACY_MARKER_RE = re.compile(r"\[pr-review:([^\]]+)\]")
+# The poster ends every body with a footer, or with the legacy marker, on a line of its own. A status reply puts it
+# after the sentence. A quoted or mentioned footer is a person's comment.
+_MARKER = r"(?:_pr-review (summary|[BQMN]\d+)(?: · [^\n]*)?_|\[pr-review:([^\]\s]+)\])\s*\Z"
+FOOTER_LINE_RE = re.compile(r"(?:\A|\n)" + _MARKER)
+STATUS_REPLY_RE = re.compile(r"\A(?:Verified fixed at|Retracted\.|Still open at|Regressed at|Partial at|"
+                             r"Marked (?:regressed|partial) at) [^\n]* " + _MARKER)
 
 # Finding statuses that still count against the PR. A regressed or partial fix gates like an open one.
 GATING = {"open", "regressed", "partial"}
@@ -88,8 +94,8 @@ DRY_RUN_ATTACHMENT = "DRY-RUN-ATTACHMENT/{name}"
 
 def marker_of(content):
     """Return the finding ID or 'summary' a comment is tagged with, or None."""
-    m = MARKER_RE.search(content or "") or LEGACY_MARKER_RE.search(content or "")
-    return m.group(1) if m else None
+    m = FOOTER_LINE_RE.search(content or "") or STATUS_REPLY_RE.search(content or "")
+    return (m.group(1) or m.group(2)) if m else None
 
 
 def index_threads(threads):
@@ -102,6 +108,29 @@ def index_threads(threads):
                 out.setdefault(mid, t)
                 break
     return out
+
+
+def posted_title(thread, fid):
+    """The title in the header finding_body wrote for this finding, or None when the comment has no such header."""
+    m = re.match(r"[^\n]*\*\*%s\*\*: ([^\n]+)" % re.escape(fid), (thread.get("comments") or [""])[0] or "")
+    return m.group(1).strip() if m else None
+
+
+def same_title(one, other):
+    """Whether two titles name one finding: letter case, spacing, a final stop and local paths do not count."""
+    return len({" ".join(strip_local_paths(t).casefold().split()).rstrip(" .:") for t in (one, other)}) == 1
+
+
+def reused_ids(doc, by_marker):
+    """Findings whose ID the PR already uses for a different finding, as one line each."""
+    problems = []
+    for f in doc.get("findings", []):
+        fid, title = f["id"], f.get("title") or ""
+        posted = posted_title(by_marker[fid], fid) if fid in by_marker else None
+        if posted and title and not same_title(posted, title):
+            problems.append(f'{fid}: the PR already has an {fid} comment titled "{posted}", but this {fid} is "{title}". '
+                            f"Give a new finding an ID the PR does not use, or keep the posted title if it is the same one")
+    return problems
 
 
 def thread_mentions(thread, text):
@@ -407,6 +436,9 @@ def validate(doc, base_dir=None):
         if f.get("status", "open") not in STATUSES:
             problems.append(f"{f.get('id', '?')}: unknown status {f.get('status')!r}")
         problems += evidence_problems(f, base_dir)
+    ids = [f.get("id") for f in doc.get("findings", [])]
+    problems += [f"{fid}: used by {ids.count(fid)} findings. Every finding needs its own ID"
+                 for fid in dict.fromkeys(ids) if ids.count(fid) > 1]
     gating_blockers = [f["id"] for f in doc.get("findings", [])
                        if f.get("severity") == "blocker" and f.get("status", "open") in GATING]
     if gating_blockers and doc.get("verdict") != "request_changes":
@@ -656,6 +688,10 @@ class HostError(Exception):
         self.status = status
 
 
+class PostingRefused(Exception):
+    """The PR is not the one this review covers, so nothing may be posted to it."""
+
+
 class Http:
     """JSON over urllib. Dry-run prints writes unsent; GETs still run when a token is present."""
 
@@ -776,6 +812,11 @@ class AzureDevOps:
             neutral = BOT_RESOLVED if resolved_by_poster(bodies) else HUMAN_RESOLVED
         return {"id": raw["id"], "status": neutral, "comments": bodies,
                 "url": self.thread_url(raw["id"]), "raw_status": status}
+
+    def live_head(self):
+        """The PR's latest source commit, or None when unread, as in a dry run without a token."""
+        data = self.http.call("GET", f"{self.base}?api-version={self.API}") or {}
+        return (data.get("lastMergeSourceCommit") or {}).get("commitId")
 
     def threads(self):
         data = self.http.call("GET", f"{self.base}/threads?api-version={self.API}") or {}
@@ -917,6 +958,11 @@ query($o:String!,$n:String!,$pr:Int!,$after:String){
         # GitHub has no API that attaches a file to a PR comment, so the body names the file instead.
         return None
 
+    def live_head(self):
+        """The PR's latest source commit, or None when unread, as in a dry run without a token."""
+        data = self.http.call("GET", f"{self.repo_api}/pulls/{self.pr}") or {}
+        return (data.get("head") or {}).get("sha")
+
     def _graphql(self, query, variables, read_only):
         data = self.http.call("POST", f"{self.api}/graphql", {"query": query, "variables": variables},
                               read_only=read_only)
@@ -1044,6 +1090,9 @@ class Recorder:
     def __init__(self, existing=()):
         self.existing = list(existing)
         self.actions = []
+
+    def live_head(self):
+        return None
 
     def threads(self):
         return self.existing
@@ -1176,8 +1225,26 @@ def changed_files_for(host, doc, args):
     return None
 
 
+def check_live_head(host, doc, pr, required):
+    """Refuse a PR whose latest commit is not the reviewed one: the branch moved, or the PR number is wrong."""
+    reviewed = (doc.get("scope") or {}).get("source_head") or ""
+    live = host.live_head()
+    if not live:
+        if required:
+            raise PostingRefused("The poster could not read the PR's latest commit, so it cannot compare it with the reviewed one")
+        print("HEAD not checked: the PR's latest commit was not read. Compare it with scope.source_head before posting")
+    elif len(reviewed) < 7:
+        raise PostingRefused("scope.source_head in findings.json does not name the reviewed commit")
+    elif not live.lower().startswith(reviewed.lower()):
+        raise PostingRefused(f"PR {pr} is at `{live[:12]}`, but this review covers `{reviewed[:12]}`. Check the PR "
+                             f"number. If it is right, the branch moved, so re-review it first")
+
+
 def run(host, doc, args, base_dir=None, host_name=None, pr=None, state=None):
     """Post or reconcile everything. Returns (vote, posted), where posted maps finding ID -> thread key.
+
+    Raises PostingRefused before the first write when the PR does not match the review. Emit mode and a dry run
+    without a token cannot read the PR, so they only say that its commit was not checked.
 
     `state` collects the threads as they are made, so the caller can record them even when a later
     call, such as the vote, fails.
@@ -1186,10 +1253,14 @@ def run(host, doc, args, base_dir=None, host_name=None, pr=None, state=None):
     state.setdefault("threads", {})
     if getattr(args, "strip_local_paths", False):
         host = LocalPathScrubber(host)
+    check_live_head(host, doc, pr, required=not (getattr(args, "dry_run", False) or getattr(args, "emit_threads", None)))
     threads = host.threads()
     by_marker = index_threads(threads)
     for fid, t in index_posted(threads, doc, host_name, pr).items():
         by_marker.setdefault(fid, t)
+    reused = reused_ids(doc, by_marker)
+    if reused:
+        raise PostingRefused("A finding reuses the ID of a different one:\n  " + "\n  ".join(reused))
     footers = not getattr(args, "no_footers", False)
     anchors = {}
     if any(needs_thread(f, by_marker) for f in doc["findings"]):
@@ -1309,6 +1380,8 @@ def main(argv=None):
         vote, _ = run(host, doc, args, base_dir, name, pr, state)
     except HostError as e:
         raise SystemExit(f"{name}: {e}")
+    except PostingRefused as e:
+        raise SystemExit(f"{name}: nothing was posted. {e}")
     finally:
         # Record what was posted even when a later call failed, so a re-run updates those threads.
         if not args.dry_run:
