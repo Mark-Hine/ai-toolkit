@@ -1,6 +1,6 @@
 # guard-kit
 
-One PreToolUse hook, shared with the Codex and Antigravity layers of this repo, that runs before every `Bash`, `Edit`, `Write` and `NotebookEdit` call. `android-kit`, `ios-kit` and `web-kit` depend on it, so installing either installs this plugin.
+One PreToolUse hook, shared with the Codex and Antigravity layers of this repo, that runs before every `Bash`, `Monitor`, `Edit`, `Write` and `NotebookEdit` call. `android-kit`, `ios-kit` and `web-kit` depend on it, so installing either installs this plugin.
 
 ## What it blocks
 
@@ -13,7 +13,9 @@ One PreToolUse hook, shared with the Codex and Antigravity layers of this repo, 
 | CI definitions | `.github/workflows/*` and `azure-pipelines*.yml` prompt for confirmation instead of blocking, because they run with pipeline credentials |
 | Agents | When the hook fires inside `android-researcher`, `android-verifier`, `ios-researcher`, `ios-verifier`, `web-researcher` or `web-verifier` (read from `agent_type` in the hook input), the command must be one of that agent's documented read-only or evidence commands, and edits are refused. Unquoted brackets are refused, because zsh can run a command inside them, and so is a brace or variable that could spell an option. A search is one `rg` or `grep` command, where `grep` takes ordinary search options only and a quoted pattern may contain `\|`. The web verifier may run the `test`, `lint` and type-check package scripts and `vitest`, `jest`, `eslint`, `tsc --noEmit` and Playwright tests and screenshots, without autofix or snapshot-update flags. Reviewer agents may not edit |
 
-Nested shells (`sh -c`, `eval`, `$(...)`, backticks), `git -C` and quoted refs are parsed. Literal heredoc bodies are ignored. It is not a sandbox and does not parse scripts, aliases or computed commands.
+Nested shells (`sh -c`, `eval`, `$(...)`, backticks), `git -C`, quoted refs, redirects and commands split over lines are parsed. A command the guard cannot read, such as one with an open quote, is blocked only when it names a `git` or `timeout` command from the table.
+
+It is not a sandbox. It does not parse scripts, aliases or computed commands, and it ignores literal heredoc bodies, including one piped into a shell. The Files row covers the edit tools only, so a shell command that writes a file, such as `echo KEY=1 > .env`, is not blocked.
 
 ## Failure mode
 
