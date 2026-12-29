@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources: inline
 ---
 
@@ -70,5 +70,5 @@ Canonical URLs for WebFetch and citing. The sentence each page is cited for, con
 - Xcode 26.3 ships native agent integration over MCP (docs search, project settings, Previews). https://www.apple.com/newsroom/2026/02/xcode-26-point-3-unlocks-the-power-of-agentic-coding/
 - Xcode 27's MCP tools, reached through `xcrun mcpbridge` with Xcode running, let agents boot simulators, install and launch apps, synthesise touch events and capture screenshots. The release notes name no tool for these actions, so `ios-verifier` uses them only when they appear in its tool list. https://developer.apple.com/documentation/xcode-release-notes/xcode-27-release-notes
 - Tuist skills for work in Tuist-generated projects, and the Tuist MCP server for Tuist data such as test insights, only in Tuist repos. https://tuist.dev/en/docs/guides/features/agentic-coding/mcp
-- `xcresulttool`: `xcrun xcresulttool get test-results summary --path <bundle>` is the current form, and `get --format json` needs `--legacy` since Xcode 16. https://developer.apple.com/forums/thread/763888
+- `xcresulttool`: `xcrun xcresulttool get test-results summary --path <bundle>` is the current form. `get --format json` is deprecated and needs `--legacy`, as `xcrun xcresulttool help get object` says in Xcode 27.
 - SwiftFormat/SwiftLint on edit: this plugin's `hooks/swift_lint.py` runs them after each `.swift` edit when the repo has `.swiftformat` or `.swiftlint.yml` and the binary is installed.

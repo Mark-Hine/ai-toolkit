@@ -1,5 +1,5 @@
 ---
-verified: 2026-09-29
+verified: 2026-12-29
 sources:
   - https://developer.apple.com/design/human-interface-guidelines
   - https://m3.material.io

@@ -304,7 +304,3 @@ Quotes are verbatim and short, and each names its page. Copyright stays with the
 - URL: https://tuist.dev/en/docs/guides/features/agentic-coding/mcp
 - Quote: "Most tools read Tuist data that the authenticated user can already see in the dashboard."
 - Confirmed: 2026-11-23 (html)
-
-### 763888
-- URL: https://developer.apple.com/forums/thread/763888
-- Quote: none (offline)
