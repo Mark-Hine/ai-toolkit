@@ -35,7 +35,7 @@ Scope: `**/*.kt`, `**/*.kts`.
 - Theme: screen roots wrapped in the project's theme (named in its `AGENTS.md` (or `GEMINI.md`)). Colours/type come from its tokens, never hex
   or bare `MaterialTheme` defaults. Project components come before raw Material widgets, and no new `androidx.compose.material.*` (M2) imports.
 - Split screen-level composables into a stateful `XScreen(viewModel)` that collects state and a stateless
-  `XContent(uiState, onEvent)` that renders. Previews target the stateless one using the project's shared preview annotations.
+  `XContent` that renders `uiState` and takes callbacks as the Callbacks rule below says. Previews target the stateless one using the project's shared preview annotations.
   Skills: `compose-state-holder-ui-split`, `compose-state-hoisting`.
 - State: `remember { mutableStateOf() }` only for UI-local state. Everything else is hoisted to the ViewModel
   `StateFlow` and collected with `collectAsStateWithLifecycle()`. Skill: `compose-state-authoring`.
@@ -62,7 +62,7 @@ Scope: `**/compose/**/*.kt`, `**/*Screen.kt`, `**/*Composable*.kt`, `**/*Content
 Canonical code and rationale: `android-standards` skill, `references/ui-events.md`.
 
 - **Screen state** is one `StateFlow<UiState>` where `UiState` is a sealed interface (`Loading` / `Loaded(...)` / `Error(...)`,
-  with `Error` itself sealed when there are distinct kinds). Update it synchronously with `MutableStateFlow.update {}`,
+  plus `Empty` where the whole screen can be empty, with `Error` itself sealed when there are distinct kinds). Update it synchronously with `MutableStateFlow.update {}`,
   never inside `launch` unless the update follows real async work.
 - **Navigation events** (go to screen, open URL, finish): per-screen sealed `XNavigationEvent` through
   `Channel(BUFFERED)` exposed via `receiveAsFlow()`, handled in an extracted `onXNavigationEvent(host…, event)` function

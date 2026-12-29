@@ -20,7 +20,7 @@ paths:
 
 Canonical code and rationale: `{@skill ios-kit/standards}` skill, `references/ui-events.md`.
 
-- **Screen state** is one `enum State` (`loading` / `loaded(...)` / `error(...)`, `error` with cases when kinds differ)
+- **Screen state** is one `enum State` (`loading` / `loaded(...)` / `error(...)`, plus `empty` where the whole screen can be empty, and `error` with cases when kinds differ)
   on a `@MainActor @Observable` model, `private(set)`, updated directly after `await`, with no `DispatchQueue.main.async`.
 - **Navigation, sheets and alerts are data, not events**: typed `enum Route: Hashable` in `path: [Route]` bound to
   `NavigationStack(path:)` with `navigationDestination(for:)`, `sheet: Sheet?` bound to `sheet(item:)`, and `alert: XAlert?` bound to

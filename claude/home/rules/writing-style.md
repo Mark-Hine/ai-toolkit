@@ -47,6 +47,7 @@ Applies to responses, documents, PR text, commit bodies and code comments. These
 
 ## Shape and length
 - Match the length to the task. Answer a simple question in a few sentences. [Anthropic] [Claude Code]
+- Keep the first draft of a message I will send, such as Teams or email, to about 100 words, and write it for the person reading it. In any draft for others, leave out sections, promises and tasks for other people that I did not ask for, and offer them in chat instead. [Personal]
 - Stop when the content ends. Leave out the recap, the summary closer and the offer of more help. Ask a closing question only when a decision is needed. [Anthropic] [Claude Code]
 - In chat replies, add headings only when the reply has sections a reader would jump between. [Anthropic]
 - Use bullets for parallel items and paragraphs for cause and sequence. Keep each bullet to one idea in one or two sentences. [Google] [Microsoft] [PLG]
