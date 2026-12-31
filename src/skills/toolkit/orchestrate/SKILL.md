@@ -67,9 +67,11 @@ Write each brief as if the subagent sees nothing of this chat. Every brief must 
 
 ## The ledger and cleanup
 
-Keep a compact ledger under a `## Orchestrator ledger` heading in `.local/agent-notes.md` at the root of the current project when coordinating 2 or more subagents or multi-turn background work. The file lives on disk, so it outlasts context compaction. Nothing loads it automatically, so read it at the start of every turn. Preserve any other notes already in the file.
+Keep a compact ledger under a `## Orchestrator ledger` heading in `.local/_agent/agent-notes.md` at the root of the project when coordinating 2 or more subagents or multi-turn background work. The file lives on disk, so it outlasts context compaction. Nothing loads it automatically, so read it at the start of every turn. Preserve any other notes already in the file. From a linked worktree, use the main checkout, because removing a worktree deletes its ignored files.
 
-Keep the ledger out of version control without touching tracked files. Before the first write, run `git check-ignore -q .local/agent-notes.md`. When that fails, append `.local/` to `.git/info/exclude`.
+An older version kept the ledger at `.local/agent-notes.md`. When that file exists, bring it across before the first read. If `.local/_agent/agent-notes.md` does not exist yet, create `.local/_agent/` and move the old file there. If both exist, append the old file's content to the new file, then delete the old file.
+
+Keep the ledger out of version control without touching tracked files. Before the first write, run `git check-ignore -q .local/_agent/agent-notes.md`. When that fails, append `.local/` to `info/exclude` in the directory that `git rev-parse --git-common-dir` prints. Outside a git repository, skip this step.
 <!-- if: target=claude -->
 Never put the ledger in `CLAUDE.md` or `CLAUDE.local.md`. Both load into every session, and creating a `CLAUDE.local.md` stops Claude Code reading the project's `AGENTS.md` under the default instruction setting.
 <!-- end -->
@@ -90,15 +92,15 @@ Write 1 line per task using colons and commas (never em dashes or en dashes):
 ```
 
 - **Update and keep for reference:** Refresh the ledger when you dispatch, when an agent finishes or fails, and when an agent is stopped. Keep `[done]` and `[failed]` lines in place so the user and future turns can refer back to what ran and what passed.
-- **Status check:** When the user passes `status` or asks for status, read `.local/agent-notes.md` and summarize the `## Orchestrator ledger` section.
-- **Clean up on command:** Only clear the ledger when the user passes `clean` or asks to "clean up", "clear ledger", or "stop orchestrating". Remove the `## Orchestrator ledger` section from `.local/agent-notes.md` (and delete `.local/agent-notes.md` if no other notes remain), and remove any leftover temporary git worktrees created for subagents.
+- **Status check:** When the user passes `status` or asks for status, read `.local/_agent/agent-notes.md` and summarize the `## Orchestrator ledger` section.
+- **Clean up on command:** Only clear the ledger when the user passes `clean` or asks to "clean up", "clear ledger", or "stop orchestrating". Remove the `## Orchestrator ledger` section from `.local/_agent/agent-notes.md` (and delete `.local/_agent/agent-notes.md` if no other notes remain, then `.local/_agent/` if it is empty), and remove any leftover temporary git worktrees created for subagents.
 
 ## Each turn
 
-1. If the argument or message is `status`, read and report `## Orchestrator ledger` from `.local/agent-notes.md`. If it is `clean` or "stop orchestrating", run the ledger and worktree cleanup and confirm.
+1. If the argument or message is `status`, read and report `## Orchestrator ledger` from `.local/_agent/agent-notes.md`. If it is `clean` or "stop orchestrating", run the ledger and worktree cleanup and confirm.
 2. Otherwise, read the ledger for running or reusable agents, then split the request into independent tasks.
 3. Dispatch new tasks in parallel (within the platform's concurrency cap) or send follow-ups to existing agents on the same topic.
-4. Update the ledger in `.local/agent-notes.md`.
+4. Update the ledger in `.local/_agent/agent-notes.md`.
 5. When results return, verify each claim and `file:line` citation before accepting it. Reject or follow up on weak work.
 6. Report in 3 lines or fewer when only dispatching (what started, which agent or ID, and what happens next), or lead with the verified outcome when reporting completed work.
 7. Batch any questions for the user into 1 short list while unaffected tasks continue. Never halt unrelated work for 1 open question.

@@ -119,7 +119,7 @@ args = "the user request"
 explore = "an explorer subagent"
 fetch = "web fetch"
 project_template = "project-agents-md-template.md"
-local_notes = "`.local/agent-notes.md`"
+local_notes = "`.local/_agent/agent-notes.md`"
 
 [targets.codex.formats]
 delegate = "the `{arg}` agent"
@@ -195,7 +195,7 @@ args = "the user request"
 explore = "a research subagent"
 fetch = "web fetch"
 project_template = "project-agents-md-template.md"
-local_notes = "`.local/agent-notes.md`"
+local_notes = "`.local/_agent/agent-notes.md`"
 
 [targets.antigravity.formats]
 delegate = "`{arg}` through `invoke_subagent`"
