@@ -4,7 +4,7 @@ Multi-agent orchestration and maintenance of the ai-toolkit repo. Three skills, 
 
 | Skill | Invocation | Purpose |
 | --- | --- | --- |
-| `orchestrate` | `/toolkit:orchestrate [task, status, or clean]` | Splits work into bounded subagent briefs and runs them in parallel with write isolation. Tracks each run in an untracked ledger at `.local/agent-notes.md` and checks the evidence in every result before reporting |
+| `orchestrate` | `/toolkit:orchestrate [task, status, or clean]` | Splits work into bounded subagent briefs and runs them in parallel with write isolation. Tracks each run in an untracked ledger at `.local/_agent/agent-notes.md` and checks the evidence in every result before reporting |
 | `audit` | `/toolkit:audit [all|android|ios|web|design|pr-review|writing|agents] [--stale-only]` | Re-checks every rule and reference against its cited source, classifies each rule (SUPPORTED, PARTIAL, COMMUNITY, HOUSE, WRONG, STALE), writes a register with proposed diffs, and refreshes `verified:` stamps only for files that pass and only after you confirm |
 | `check` | `/toolkit:check [base ref]` | Runs the pre-PR checks `AGENTS.md` requires for the files a branch changes, lists hand-written per-agent files that may need mirroring, and edits nothing |
 
